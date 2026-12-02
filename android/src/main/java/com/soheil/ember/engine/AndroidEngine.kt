@@ -10,6 +10,11 @@ import android.os.PowerManager
 import android.net.VpnService
 import com.soheil.ember.backup.EncryptedBackup
 import com.soheil.ember.data.AppLogger
+import com.soheil.ember.data.ControlPlaneHttp
+import com.soheil.ember.data.ControlPlaneRelay
+import com.soheil.ember.data.ControlPlaneRelayConfig
+import com.soheil.ember.data.FirefoxRelaySettings
+import com.soheil.ember.data.FirefoxRelayStore
 import com.soheil.ember.data.model.ConnectionState
 import com.soheil.ember.ui.Strings
 import com.soheil.ember.ui.stringsFor
@@ -67,6 +72,16 @@ class AndroidEngine(private val context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val main = Handler(Looper.getMainLooper())
     private val prefs = context.getSharedPreferences("ember", Context.MODE_PRIVATE)
+    private val firefoxRelayStore = FirefoxRelayStore(context)
+
+    @Volatile
+    private var firefoxRelayConfig: ControlPlaneRelayConfig? = firefoxRelayStore.activeConfigOrNull()
+
+    init {
+        ControlPlaneHttp.relayConfigProvider = { firefoxRelayConfig }
+    }
+
+    val firefoxVpn = FirefoxVpnController(context)
 
     val xray = XrayAndroid(context)
     val subscriptions = SubscriptionStore(File(context.filesDir, "subscriptions.json"))
@@ -103,6 +118,32 @@ class AndroidEngine(private val context: Context) {
     fun clearNotice() {
         _notice.value = null
     }
+
+    fun firefoxRelaySettings(): FirefoxRelaySettings = firefoxRelayStore.settings()
+
+    fun saveFirefoxRelay(endpoint: String, secret: String) {
+        firefoxRelayStore.save(endpoint, secret)
+        firefoxRelayConfig = firefoxRelayStore.configOrNull()
+            ?: error("The saved relay settings could not be unlocked.")
+    }
+
+    fun clearFirefoxRelay() {
+        firefoxRelayStore.clear()
+        firefoxRelayConfig = firefoxRelayStore.activeConfigOrNull()
+    }
+
+    fun setFirefoxSharedRelayEnabled(enabled: Boolean) {
+        firefoxRelayStore.setSharedRelayEnabled(enabled)
+        firefoxRelayConfig = firefoxRelayStore.activeConfigOrNull()
+    }
+
+    suspend fun testFirefoxRelay(endpoint: String, secret: String): Boolean =
+        ControlPlaneRelay.check(firefoxRelayStore.configFor(endpoint, secret))
+
+    suspend fun testFirefoxSharedRelay(): Boolean =
+        ControlPlaneRelay.check(firefoxRelayStore.sharedRelayConfig())
+
+    fun firefoxVpnStatus() = firefoxVpn.status(firefoxRelayConfig != null)
 
     /** Tells the user something the app did by itself (switching servers). */
     fun announce(text: String) {

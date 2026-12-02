@@ -26,13 +26,17 @@
 
 You paste a subscription link (`https://…/sub/…`). Ember downloads the server list, shows your data use and days left when the panel reports them, measures the delay and download speed of every server, sorts the list from fastest to slowest and connects through the server you pick. The servers run in [Xray-core](https://github.com/XTLS/Xray-core): VLESS (including REALITY), VMess, Trojan and Shadowsocks links.
 
+### Firefox VPN on Android and TV
+
+An experimental, unofficial account-based Firefox VPN client is being developed for the shared Android phone/TV app. It is separate from Ember's subscription servers and from Firefox's built-in browser-only VPN; using a full-device tunnel requires an account eligible for Mozilla's device-wide service. After a direct Guardian request returns HTTP 451, Android can optionally retry only the account-status and connection-authorization requests through an Ember shared relay. A private relay can also be configured. The shared relay can read the forwarded account access token, but the client strips cookies; it does not receive the password or carry VPN browsing traffic. HTTP 406 responses are not sent through either relay. The shared relay Worker is deployed at `https://ember-firefox-relay.soheil-deutschly.workers.dev/`, and its public health check returns ready. The feature is not in the published 2.7.7 APK, has not been verified with a real Firefox account, and is not connected to the Windows Rust app.
+
 ### Target devices
 
 | Device | Status | Notes |
 |---|---|---|
 | Windows PC | Native Rust app 2.0.4 portable release | Windows 10/11, 64-bit. Whole-device mode is experimental. The portable ZIP includes the tunnel runtime; the executable has no publicly trusted code-signing certificate. |
-| Android phone | Android 2.7.7 arm64 APK | Android 8.0 or newer. Release build and signature are checked; the 2.7.7 diagnostic progress state was not visually confirmed in an emulator. Physical phone VPN and QR behavior remain unverified. |
-| Android TV | Android 2.7.7 shared APK; forced TV preview checked on API 34 emulator | D-pad navigation and visible focus were checked in the debug preview. This AVD lacks `FEATURE_LEANBACK`, so release auto-detection was not verified; the 2.7.7 diagnostic progress state and physical Sony BRAVIA BF1 behavior remain unverified. |
+| Android phone | Android 2.7.7 arm64 APK | Android 8.0 or newer. The local branch adds experimental Firefox VPN account/relay support; published 2.7.7 does not include it. Physical phone VPN and QR behavior remain unverified. |
+| Android TV | Android 2.7.7 shared APK; forced TV preview checked on API 34 emulator | Shared Flutter UI adapts for TV and the local branch also adds experimental Firefox VPN account/relay support. D-pad navigation was checked in preview; physical Sony BRAVIA BF1 behavior and VPN remain unverified. |
 
 | Windows | |
 |---|---|

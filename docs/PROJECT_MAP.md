@@ -7,8 +7,8 @@ This page is the maintained index for the repository. It labels code by responsi
 | Target | Status | Current implementation | Evidence required before calling it supported |
 |---|---|---|---|
 | Windows PC | Native Rust app 2.0.4 portable release; public code-signing trust unavailable | `ember-rs/` plus `helper/` and its packaged runtime resources. The earlier Kotlin app remains in `desktop/`. | Rust tests and release compilation passed; no installer or live tunnel test. Whole-device mode remains experimental. |
-| Android phone | Android 2.7.7 signed arm64 release; physical-device validation pending | `flutter/` UI + `android/` native bridge, engine, and VPN service, with subscription logic in `core/`. | The 2.7.7 release build and signature were checked. The diagnostic progress state was not visually confirmed in an emulator; verify server import/QR, VPN permissions, connect/disconnect, and traffic on a physical phone. |
-| Sony Smart TV | Android 2.7.7 shared APK; forced Flutter TV preview and D-pad navigation checked on API 34 AVD; physical-device validation pending | Shared Flutter UI adapts for Leanback; Kotlin owns the VPN service. This AVD lacks `FEATURE_LEANBACK`, so release auto-detection was not verified. Target: Sony BRAVIA BF1, Android TV OS 12. | The 2.7.7 diagnostic progress state was not visually confirmed in the emulator; verify launcher visibility, automatic TV layout, physical remote, and VPN behavior on the BRAVIA BF1. |
+| Android phone | Android 2.7.7 signed arm64 release; physical-device validation pending | `flutter/` UI + `android/` native bridge, engine, and VPN service, with subscription logic in `core/`. Local `agent/firefox-vpn-relay` adds experimental account VPN and opt-in Guardian 451 fallback. Shared relay Worker is deployed and the public health endpoint returns ready; the feature is not in published 2.7.7. | Gradle `:android:assembleDebug` passes. A real account, Guardian exchange, VPN traffic, and physical-device behavior remain unverified. |
+| Sony Smart TV | Android 2.7.7 shared APK; forced Flutter TV preview and D-pad navigation checked on API 34 AVD; physical-device validation pending | Shared Flutter UI adapts for Leanback; Kotlin owns the VPN service. The local branch's experimental Firefox VPN account/relay feature shares this APK; its Worker is deployed and health-checked. This AVD lacks `FEATURE_LEANBACK`, so release auto-detection was not verified. Target: Sony BRAVIA BF1, Android TV OS 12. | Gradle `:android:assembleDebug` passes. A real account, Guardian exchange, VPN traffic, and physical-device behavior remain unverified. |
 
 Sony uses both Android-based TVs and other TV operating systems. The identified target is Sony BRAVIA BF1 with Android TV OS 12. The API 34 emulator check verifies Flutter rendering and D-pad navigation; the owner still needs to verify launcher visibility, physical remote input and VPN behavior on the BRAVIA BF1. See [`ANDROID_TV_SUPPORT.md`](ANDROID_TV_SUPPORT.md) for the device profile and acceptance checklist. References: [Sony's model/OS identification guide](https://www.sony.com/electronics/support/audio-video/articles/00200248), [Android TV navigation](https://developer.android.com/design/ui/tv/guides/foundations/navigation-on-tv), and [Android TV controller requirements](https://developer.android.com/training/tv/get-started/controllers).
 
@@ -18,7 +18,7 @@ Sony uses both Android-based TVs and other TV operating systems. The identified 
 |---|---|---|---|
 | Android client | `flutter/`, `android/` | Flutter phone/TV screens and Android lifecycle, permissions, VPN service, app resources, and packaging. `android/MainActivity.kt` owns Flutter method/event channels; the VPN engine remains native. | Keep Flutter UI in `flutter/` and Android APIs in `android/`. TV screens branch on Leanback and must remain D-pad operable. |
 | Windows clients | `ember-rs/`, `desktop/` | Current Rust/Slint preview and earlier Kotlin/Compose app, including Windows resources and installer packaging. | Do not execute the installer or network-changing helper. |
-| Shared code | `core/` | Logging, connection check, tunnel config; and the older Android client's Firefox account flows, Mozilla proxy pass, HTTP/2 tunnel and local proxies. | JVM only; no Android or Compose dependencies. |
+| Shared code | `core/` | Logging, connection check, tunnel config; and Firefox account flows, Mozilla proxy pass, HTTP/2 tunnel, local proxies, and guarded control-plane relay used by the experimental Android/TV feature. | JVM only; no Android or Compose dependencies. The Windows Rust app does not use this account/tunnel flow. |
 | Windows native support | `helper/`, `desktop/appResources/windows-x64/` | Native helper sources and packaged Windows tunnel resources. | Do not edit or execute the elevated PowerShell tunnel helper unless the task explicitly requires source changes; never run network-altering code. |
 | Design system | `design/` | Brand, tokens, UI assets, and asset attribution. | `design/tokens.json` is the visual source of truth. |
 | Repository tooling | `tools/`, root Gradle files, `.github/` | Asset utilities, local multi-target candidate packaging, build orchestration, and repository metadata. | Keep generated outputs out of source changes; do not run GitHub Actions. |
@@ -34,14 +34,14 @@ Sony uses both Android-based TVs and other TV operating systems. The identified 
 - Current Windows tray, installer, UI settings, and native integration belong in `ember-rs/` or `helper/`; the earlier Kotlin desktop app remains in `desktop/`.
 - Brand-wide colors, spacing, typography, and icons belong in `design/` and its platform mirrors.
 
-## Android sign-in flows (older client)
+## Android account flows
 
-The Windows app has no sign-in: it runs on subscription links (`desktop/src/main/kotlin/ember/subs/`). The flows below exist only in the Android app.
+The current Windows Rust app remains subscription-only; its Settings entry opens Firefox's own browser-only VPN when available. The account-based whole-device client below exists only in the Android phone/TV branch and remains experimental.
 
 | Flow | Code owner | Status note |
 |---|---|---|
-| Email/password and email confirmation | `core/.../data/FxaAuthRepository.kt`; platform login screens | Existing sign-in path; password login can be rejected by a network security challenge. Do not attempt to bypass that challenge. |
-| Browser sign-in with PKCE | `core/.../data/BrowserSignIn.kt`, platform login screens | Does not work: Mozilla's Firefox-account OAuth rejects Ember's redirect (`Incorrect redirect_uri`), and Mozilla VPN's own login only serves paying subscribers. |
+| Email/password and email confirmation | `core/.../data/FxaAuthRepository.kt`, Android Flutter settings | Experimental Android/TV path; direct request first. User-enabled shared fallback is limited to Guardian status/authorization after HTTP 451; private relays can handle the supported control-plane hosts. HTTP 406 and ambiguous write failures are not replayed. The public shared endpoint is deployed and its health check passes; no real-account verification yet. |
+| Browser sign-in with PKCE | `core/.../data/BrowserSignIn.kt` | Still not used: Mozilla's Firefox-account OAuth rejects Ember's redirect (`Incorrect redirect_uri`). |
 | One-time sign-in code | `core/.../data/SessionTransfer.kt`, platform session-transfer UI | Encrypted refresh-token transfer with a short expiry; test only with generated fake tokens in local JVM checks. |
 | QR transfer | Desktop QR generation and Android ZXing scanner | QR contains the one-time code and passphrase together. Verify the scanner on a camera-equipped Android device; never use the owner's real credentials during testing. |
 

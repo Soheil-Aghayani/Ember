@@ -66,6 +66,7 @@ class MainActivity : FlutterFragmentActivity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var stateJob: Job? = null
     private var releaseUpdateJob: Job? = null
+    private var pendingFirefoxVpnStart = false
     private var pendingImport: MethodChannel.Result? = null
     private data class PendingBackup(val password: String, val result: MethodChannel.Result)
     private var pendingBackup: PendingBackup? = null
@@ -84,8 +85,9 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private val vpnPermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == RESULT_OK) startVpn()
+        if (result.resultCode == RESULT_OK) startVpn(pendingFirefoxVpnStart)
         else VpnState.error.value = engine.strings.vpnPermission
+        pendingFirefoxVpnStart = false
     }
 
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -513,6 +515,65 @@ class MainActivity : FlutterFragmentActivity() {
                 result.success(null)
             }
             "openFirefoxVpn" -> result.success(openFirefox())
+            "getFirefoxRelaySettings" -> engine.firefoxRelaySettings().let {
+                result.success(
+                    mapOf(
+                        "endpoint" to it.endpoint,
+                        "hasSecret" to it.hasSecret,
+                        "sharedEnabled" to it.sharedEnabled,
+                    ),
+                )
+            }
+            "saveFirefoxRelay" -> {
+                val endpoint = call.requiredString("endpoint", result) ?: return
+                val secret = call.argument<String>("secret").orEmpty()
+                runWork(result, { engine.saveFirefoxRelay(endpoint, secret); true }) { it }
+            }
+            "clearFirefoxRelay" -> runWork(result, { engine.clearFirefoxRelay(); true }) { it }
+            "setFirefoxSharedRelayEnabled" -> {
+                val enabled = call.argument<Boolean>("enabled") ?: false
+                runWork(result, { engine.setFirefoxSharedRelayEnabled(enabled); true }) { it }
+            }
+            "testFirefoxSharedRelay" ->
+                runWork(result, { engine.testFirefoxSharedRelay() }) { it }
+            "testFirefoxRelay" -> {
+                val endpoint = call.requiredString("endpoint", result) ?: return
+                val secret = call.argument<String>("secret").orEmpty()
+                runWork(result, { engine.testFirefoxRelay(endpoint, secret) }) { it }
+            }
+            "getFirefoxVpnState" -> runWork(result, { engine.firefoxVpnStatus() }) { status ->
+                mapOf(
+                    "hasAccount" to status.hasAccount,
+                    "needsTwoFactor" to status.needsTwoFactor,
+                    "relayConfigured" to status.relayConfigured,
+                    "selectedCountryCode" to status.selectedCountryCode,
+                    "locations" to status.locations.map { location ->
+                        mapOf("code" to location.code, "name" to location.name, "serverCount" to location.serverCount)
+                    },
+                )
+            }
+            "signInFirefoxVpn" -> {
+                val email = call.requiredString("email", result) ?: return
+                val password = call.requiredString("password", result) ?: return
+                runWork(result, { engine.firefoxVpn.signIn(email, password) }) { needsTwoFactor ->
+                    mapOf("needsTwoFactor" to needsTwoFactor)
+                }
+            }
+            "submitFirefoxVpnCode" -> {
+                val code = call.requiredString("code", result) ?: return
+                runWork(result, { engine.firefoxVpn.submitTwoFactorCode(code) }) { needsTwoFactor ->
+                    mapOf("needsTwoFactor" to needsTwoFactor)
+                }
+            }
+            "signOutFirefoxVpn" -> runWork(result, { engine.firefoxVpn.signOut(); true }) { it }
+            "loadFirefoxVpnLocations" -> runWork(result, { engine.firefoxVpn.loadLocations() }) { locations ->
+                locations.map { mapOf("code" to it.code, "name" to it.name, "serverCount" to it.serverCount) }
+            }
+            "selectFirefoxVpnLocation" -> {
+                val code = call.requiredString("code", result) ?: return
+                runWork(result, { engine.firefoxVpn.selectLocation(code); true }) { it }
+            }
+            "connectFirefoxVpn" -> connectFirefoxVpn(result)
             "openBatterySettings" -> {
                 runCatching { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
                 result.success(null)
@@ -533,16 +594,28 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private fun connect(result: MethodChannel.Result) {
+        pendingFirefoxVpnStart = false
         val prepare = VpnService.prepare(this)
         if (prepare != null) vpnPermission.launch(prepare) else startVpn()
         result.success(null)
     }
 
-    private fun startVpn() {
+    private fun connectFirefoxVpn(result: MethodChannel.Result) {
+        if (VpnState.phase.value != com.soheil.ember.data.model.ConnectionState.DISCONNECTED) {
+            result.error("vpn_busy", "Disconnect the current Ember connection before changing to Firefox VPN.", null)
+            return
+        }
+        pendingFirefoxVpnStart = true
+        val prepare = VpnService.prepare(this)
+        if (prepare != null) vpnPermission.launch(prepare) else startVpn(firefoxVpn = true)
+        result.success(null)
+    }
+
+    private fun startVpn(firefoxVpn: Boolean = false) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-        XrayVpnService.start(this)
+        if (firefoxVpn) XrayVpnService.startFirefox(this) else XrayVpnService.start(this)
     }
 
     private fun launchImport(result: MethodChannel.Result, launch: () -> Unit) {

@@ -16,8 +16,10 @@ import com.soheil.ember.data.AppLogger
 import com.soheil.ember.widget.ConnectWidget
 import com.soheil.ember.data.model.ConnectionState
 import com.soheil.ember.engine.AndroidEngine
+import com.soheil.ember.engine.FirefoxVpnConnection
 import com.soheil.ember.engine.SOCKS_PORT
 import com.soheil.ember.engine.VpnState
+import com.soheil.ember.vpn.socks.LocalSocks5Server
 import com.soheil.ember.vpn.tun.HevSocks5Tunnel
 import com.soheil.ember.vpn.tun.HevSocks5TunnelConfig
 import ember.subs.ProxyNode
@@ -25,6 +27,7 @@ import ember.subs.XrayConfig
 import ember.subs.pickFailover
 import java.net.InetSocketAddress
 import java.net.Proxy
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -43,6 +46,8 @@ private const val TCP_BUFFER_BYTES = 524_288
 private const val CHECK_EVERY_SECONDS = 15
 private const val FAILURES_BEFORE_SWITCH = 3
 private const val MAX_FAILOVERS = 3
+private const val FIREFOX_SOCKS_PORT = SOCKS_PORT + 1
+private const val FIREFOX_DNS_SERVER = "1.1.1.1"
 
 /** How the apps the user listed are treated (see [AndroidEngine.appMode]). */
 object AppMode {
@@ -66,10 +71,13 @@ class XrayVpnService : VpnService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
     private var tun: ParcelFileDescriptor? = null
+    private var firefoxSocks: LocalSocks5Server? = null
+    private var firefoxConnection: FirefoxVpnConnection? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_DISCONNECT -> disconnect()
+            ACTION_CONNECT_FIREFOX -> connectFirefox()
             else -> connect(intent?.getStringExtra(EXTRA_NODE))
         }
         return START_NOT_STICKY
@@ -169,6 +177,116 @@ class XrayVpnService : VpnService() {
         engine.xray.awaitListening(SOCKS_PORT)
     }
 
+    /** Reuses the existing Android VPN interface and SOCKS-to-TUN bridge for Mozilla's HTTP/2 VPN session. */
+    private fun connectFirefox() {
+        if (job?.isActive == true) return
+        val engine = (application as EmberVpnApp).engine
+        val words = engine.strings
+        VpnState.uploadBytes.value = 0L
+        VpnState.downloadBytes.value = 0L
+        VpnState.error.value = null
+        VpnState.phase.value = ConnectionState.CONNECTING
+        VpnState.progress.value = words.connecting
+        startForegroundNow(words.connecting)
+        job = scope.launch {
+            try {
+                engine.stopTestForConnect()
+                VpnState.progress.value = "Signing in to Firefox VPN…"
+                val connection = engine.firefoxVpn.openConnection()
+                firefoxConnection = connection
+                val flag = countryFlag(connection.countryCode)
+                val node = ProxyNode(
+                    id = "firefox-vpn:${connection.countryCode.lowercase()}",
+                    name = "$flag ${connection.countryName} · Firefox VPN",
+                    protocol = "firefox-vpn",
+                    host = connection.candidate.host,
+                    port = connection.candidate.port,
+                    raw = "",
+                )
+                VpnState.node.value = node
+
+                VpnState.progress.value = words.startingVpn
+                val socks = LocalSocks5Server(
+                    bindAddress = "127.0.0.1",
+                    port = FIREFOX_SOCKS_PORT,
+                    rejectFakeDnsAddresses = false,
+                    sessionProvider = { firefoxConnection?.upstream },
+                )
+                firefoxSocks = socks
+                socks.start()
+
+                val fd = establishTun(engine, dnsServer = FIREFOX_DNS_SERVER)
+                    ?: error(words.errVpnDenied)
+                tun = fd
+                val config = HevSocks5TunnelConfig.write(
+                    filesDir,
+                    FIREFOX_SOCKS_PORT,
+                    useMapDns = false,
+                    tcpBufferSize = TCP_BUFFER_BYTES,
+                )
+                if (!HevSocks5Tunnel.start(config, fd.fd)) error(words.errTunnel)
+                if (!passesTraffic(FIREFOX_SOCKS_PORT, "https://www.mozilla.org/")) {
+                    error("Firefox VPN connected, but the tunnel did not pass a traffic check.")
+                }
+
+                val startStats = HevSocks5Tunnel.stats()
+                VpnState.connectedAt.value = System.currentTimeMillis()
+                VpnState.progress.value = null
+                VpnState.phase.value = ConnectionState.CONNECTED
+                startForegroundNow("${words.connected} · ${node.title}")
+                AppLogger.i(TAG, "connected using the Firefox VPN HTTP/2 session")
+
+                var elapsedSinceCheck = 0
+                var elapsedSinceNotification = 0
+                var elapsedSinceWidgetRefresh = 0
+                var failedChecks = 0
+                while (isActive) {
+                    delay(2_000)
+                    val stats = HevSocks5Tunnel.stats()
+                    VpnState.uploadBytes.value =
+                        (stats.getOrElse(1) { 0L } - startStats.getOrElse(1) { 0L }).coerceAtLeast(0)
+                    VpnState.downloadBytes.value =
+                        (stats.getOrElse(3) { 0L } - startStats.getOrElse(3) { 0L }).coerceAtLeast(0)
+                    elapsedSinceNotification += 2
+                    if (elapsedSinceNotification >= 10) {
+                        elapsedSinceNotification = 0
+                        startForegroundNow("${words.connected} · ${node.title}")
+                    }
+                    elapsedSinceWidgetRefresh += 2
+                    if (elapsedSinceWidgetRefresh >= 30) {
+                        elapsedSinceWidgetRefresh = 0
+                        ConnectWidget.refresh(this@XrayVpnService)
+                    }
+                    elapsedSinceCheck += 2
+                    if (elapsedSinceCheck < CHECK_EVERY_SECONDS) continue
+                    elapsedSinceCheck = 0
+
+                    if (!passesTraffic(FIREFOX_SOCKS_PORT, "https://www.mozilla.org/")) {
+                        failedChecks++
+                        if (failedChecks >= FAILURES_BEFORE_SWITCH) {
+                            throw IOException("Firefox VPN stopped passing traffic. Check the relay and selected location.")
+                        }
+                    } else {
+                        failedChecks = 0
+                    }
+
+                    if (connection.proxyPassExpiresAtEpochSeconds - System.currentTimeMillis() / 1000 <= 60) {
+                        VpnState.progress.value = "Refreshing Firefox VPN authorization…"
+                        engine.firefoxVpn.refreshProxyPass(connection)
+                        VpnState.progress.value = null
+                    }
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (failure: Throwable) {
+                AppLogger.e(TAG, "Firefox VPN connection failed", failure)
+                VpnState.error.value = failure.message ?: failure.javaClass.simpleName
+                teardown()
+                stopSelf()
+            }
+        }
+    }
+
     private fun disconnect() {
         job?.cancel()
         teardown()
@@ -176,14 +294,14 @@ class XrayVpnService : VpnService() {
     }
 
     /** One small request through Xray: does this server carry traffic at all? */
-    private fun passesTraffic(): Boolean = runCatching {
+    private fun passesTraffic(port: Int = SOCKS_PORT, url: String = "http://cp.cloudflare.com/generate_204"): Boolean = runCatching {
         val client = OkHttpClient.Builder()
-            .proxy(Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", SOCKS_PORT)))
+            .proxy(Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", port)))
             .connectTimeout(8, TimeUnit.SECONDS).readTimeout(8, TimeUnit.SECONDS).retryOnConnectionFailure(false).build()
-        client.newCall(Request.Builder().url("http://cp.cloudflare.com/generate_204").build()).execute().use { it.code in 200..399 }
+        client.newCall(Request.Builder().url(url).build()).execute().use { it.code in 200..399 }
     }.getOrDefault(false)
 
-    private fun establishTun(engine: AndroidEngine): ParcelFileDescriptor? {
+    private fun establishTun(engine: AndroidEngine, dnsServer: String = HevSocks5TunnelConfig.MAPDNS_ADDRESS): ParcelFileDescriptor? {
         val mode = engine.appMode.value
         val apps = engine.appPackages.value.filter { it != packageName }
         return Builder()
@@ -192,7 +310,7 @@ class XrayVpnService : VpnService() {
             .addRoute("0.0.0.0", 0)
             // IPv6 is claimed too, so it cannot go around the tunnel; with no address on the interface it is simply dropped
             .apply { runCatching { addRoute("::", 0) } }
-            .addDnsServer(HevSocks5TunnelConfig.MAPDNS_ADDRESS)
+            .addDnsServer(dnsServer)
             .setMtu(HevSocks5TunnelConfig.TUN_MTU)
             .setBlocking(true)
             .apply {
@@ -212,6 +330,10 @@ class XrayVpnService : VpnService() {
 
     private fun teardown() {
         runCatching { HevSocks5Tunnel.stop() }
+        runCatching { firefoxSocks?.stop() }
+        firefoxSocks = null
+        runCatching { firefoxConnection?.close() }
+        firefoxConnection = null
         runCatching { tun?.close() }
         tun = null
         runCatching { (application as EmberVpnApp).engine.xray.stop() }
@@ -262,8 +384,16 @@ class XrayVpnService : VpnService() {
         else -> String.format(java.util.Locale.ROOT, "%.1f GB", value / 1_000_000_000.0)
     }
 
+    private fun countryFlag(code: String): String {
+        val normalized = code.trim().uppercase(java.util.Locale.ROOT)
+        if (normalized.length != 2 || normalized.any { it !in 'A'..'Z' }) return ""
+        return normalized.map { Character.toChars(0x1F1E6 + (it - 'A')) }
+            .joinToString(separator = "") { String(it) }
+    }
+
     companion object {
         const val ACTION_DISCONNECT = "com.soheil.ember.DISCONNECT"
+        const val ACTION_CONNECT_FIREFOX = "com.soheil.ember.CONNECT_FIREFOX_VPN"
         private const val EXTRA_NODE = "node"
 
         /** Starts the VPN for [nodeId] (or the server the user chose). Android's VPN permission must already be granted. */
@@ -274,6 +404,11 @@ class XrayVpnService : VpnService() {
 
         fun stop(context: Context) {
             context.startService(Intent(context, XrayVpnService::class.java).setAction(ACTION_DISCONNECT))
+        }
+
+        fun startFirefox(context: Context) {
+            val intent = Intent(context, XrayVpnService::class.java).setAction(ACTION_CONNECT_FIREFOX)
+            context.startForegroundService(intent)
         }
     }
 }

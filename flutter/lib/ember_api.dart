@@ -140,6 +140,77 @@ class EmberDiagnostics {
   }
 }
 
+class FirefoxRelaySettings {
+  const FirefoxRelaySettings({
+    required this.endpoint,
+    required this.hasSecret,
+    required this.sharedEnabled,
+  });
+
+  final String endpoint;
+  final bool hasSecret;
+  final bool sharedEnabled;
+
+  factory FirefoxRelaySettings.fromMap(Object? value) {
+    final data = _map(value);
+    return FirefoxRelaySettings(
+      endpoint: data['endpoint'] as String? ?? '',
+      hasSecret: data['hasSecret'] as bool? ?? false,
+      sharedEnabled: data['sharedEnabled'] as bool? ?? false,
+    );
+  }
+}
+
+class FirefoxVpnLocation {
+  const FirefoxVpnLocation({
+    required this.code,
+    required this.name,
+    required this.serverCount,
+  });
+
+  final String code;
+  final String name;
+  final int serverCount;
+
+  factory FirefoxVpnLocation.fromMap(Object? value) {
+    final data = _map(value);
+    return FirefoxVpnLocation(
+      code: data['code'] as String? ?? '',
+      name: data['name'] as String? ?? '',
+      serverCount: (data['serverCount'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class FirefoxVpnStatus {
+  const FirefoxVpnStatus({
+    required this.hasAccount,
+    required this.needsTwoFactor,
+    required this.relayConfigured,
+    required this.selectedCountryCode,
+    required this.locations,
+  });
+
+  final bool hasAccount;
+  final bool needsTwoFactor;
+  final bool relayConfigured;
+  final String selectedCountryCode;
+  final List<FirefoxVpnLocation> locations;
+
+  factory FirefoxVpnStatus.fromMap(Object? value) {
+    final data = _map(value);
+    return FirefoxVpnStatus(
+      hasAccount: data['hasAccount'] as bool? ?? false,
+      needsTwoFactor: data['needsTwoFactor'] as bool? ?? false,
+      relayConfigured: data['relayConfigured'] as bool? ?? false,
+      selectedCountryCode: data['selectedCountryCode'] as String? ?? '',
+      locations: (data['locations'] as List? ?? const [])
+          .map(FirefoxVpnLocation.fromMap)
+          .toList(growable: false),
+    );
+  }
+}
+
 class EmberRefreshPreview {
   const EmberRefreshPreview({
     required this.token,
@@ -452,6 +523,65 @@ class EmberApi {
       _methods.invokeMethod<void>('openAlwaysOnSettings');
   Future<bool> openFirefoxVpn() async =>
       await _methods.invokeMethod<bool>('openFirefoxVpn') ?? false;
+  Future<FirefoxRelaySettings> getFirefoxRelaySettings() async =>
+      FirefoxRelaySettings.fromMap(
+        await _methods.invokeMapMethod<Object?, Object?>(
+          'getFirefoxRelaySettings',
+        ),
+      );
+  Future<bool> saveFirefoxRelay(String endpoint, String secret) async =>
+      await _methods.invokeMethod<bool>('saveFirefoxRelay', {
+        'endpoint': endpoint,
+        'secret': secret,
+      }) ??
+      false;
+  Future<bool> testFirefoxRelay(String endpoint, String secret) async =>
+      await _methods.invokeMethod<bool>('testFirefoxRelay', {
+        'endpoint': endpoint,
+        'secret': secret,
+      }) ??
+      false;
+  Future<bool> clearFirefoxRelay() async =>
+      await _methods.invokeMethod<bool>('clearFirefoxRelay') ?? false;
+  Future<bool> setFirefoxSharedRelayEnabled(bool enabled) async =>
+      await _methods.invokeMethod<bool>('setFirefoxSharedRelayEnabled', {
+        'enabled': enabled,
+      }) ??
+      false;
+  Future<bool> testFirefoxSharedRelay() async =>
+      await _methods.invokeMethod<bool>('testFirefoxSharedRelay') ?? false;
+  Future<FirefoxVpnStatus> getFirefoxVpnState() async =>
+      FirefoxVpnStatus.fromMap(
+        await _methods.invokeMethod<Object?>('getFirefoxVpnState'),
+      );
+  Future<bool> signInFirefoxVpn(String email, String password) async =>
+      (await _methods.invokeMapMethod<Object?, Object?>('signInFirefoxVpn', {
+            'email': email,
+            'password': password,
+          }))?['needsTwoFactor']
+          as bool? ??
+      false;
+  Future<bool> submitFirefoxVpnCode(String code) async =>
+      (await _methods.invokeMapMethod<Object?, Object?>(
+            'submitFirefoxVpnCode',
+            {'code': code},
+          ))?['needsTwoFactor']
+          as bool? ??
+      false;
+  Future<bool> signOutFirefoxVpn() async =>
+      await _methods.invokeMethod<bool>('signOutFirefoxVpn') ?? false;
+  Future<List<FirefoxVpnLocation>> loadFirefoxVpnLocations() async =>
+      (await _methods.invokeListMethod<Object?>('loadFirefoxVpnLocations') ??
+              const [])
+          .map(FirefoxVpnLocation.fromMap)
+          .toList(growable: false);
+  Future<bool> selectFirefoxVpnLocation(String code) async =>
+      await _methods.invokeMethod<bool>('selectFirefoxVpnLocation', {
+        'code': code,
+      }) ??
+      false;
+  Future<void> connectFirefoxVpn() =>
+      _methods.invokeMethod<void>('connectFirefoxVpn');
   Future<void> openAppSettings() =>
       _methods.invokeMethod<void>('openAppSettings');
   Future<void> openContact() => _methods.invokeMethod<void>('openContact');

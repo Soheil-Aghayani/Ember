@@ -217,8 +217,8 @@ android {
 dependencies {
     implementation(project(":flutter"))
 
-    // the older Firefox-account code in core is not used here; its network libraries would only add size
-    implementation(project(":core")) { exclude(group = "io.netty") }
+    // The Firefox-account VPN uses core's existing HTTP/2 session and local SOCKS5 implementation.
+    implementation(project(":core"))
 
     implementation(platform("androidx.compose:compose-bom:2025.01.00"))
     implementation("androidx.compose.ui:ui")
