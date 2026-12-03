@@ -6,7 +6,8 @@ import { ServersPage, SubRow, NodeRow, SitePreset } from "servers.slint";
 import { LogsPage } from "logs.slint";
 import { SettingsPage, SettingsData } from "settings.slint";
 import { AboutPage, WhatsNewPage, InfoItem, ReleaseRow } from "about.slint";
-export { Palette, Motion, Tr, ServerRow, SubRow, NodeRow, SitePreset, InfoItem, ReleaseRow, SettingsData }
+import { FirefoxVpnPage, FirefoxLocation } from "firefox_vpn.slint";
+export { Palette, Motion, Tr, ServerRow, SubRow, NodeRow, SitePreset, InfoItem, ReleaseRow, SettingsData, FirefoxLocation }
 
 component NavItem inherits Rectangle {
     in property <image> icon;
@@ -26,7 +27,7 @@ component NavItem inherits Rectangle {
 }
 
 export component App inherits Window {
-    // page: 0 Home, 1 Servers, 2 Settings, 3 Logs, 4 What's new, 5 About
+    // page: 0 Home, 1 Servers, 2 Settings, 3 Logs, 4 What's new, 5 About, 6 Firefox VPN
     in-out property <int> page: 0;
     in property <int> state;
     in property <string> status;
@@ -128,6 +129,38 @@ export component App inherits Window {
     in property <image> qr-image;
     in property <bool> qr-has-image;
     in-out property <bool> qr-open;
+    in property <bool> firefox-has-account;
+    in property <bool> firefox-needs-two-factor;
+    in property <bool> firefox-email-link;
+    in property <bool> firefox-connected;
+    in property <bool> firefox-busy;
+    in property <[FirefoxLocation]> firefox-locations;
+    in property <string> firefox-selected-code;
+    in property <string> firefox-country-name;
+    in property <string> firefox-auth-step;
+    in property <string> firefox-auth-prompt;
+    in property <string> firefox-auth-error;
+    in property <image> firefox-captcha-image;
+    in property <bool> firefox-has-captcha;
+    in property <string> firefox-progress;
+    in property <string> firefox-error;
+    in property <bool> firefox-relay-configured;
+    in property <string> firefox-relay-endpoint;
+    in-out property <string> firefox-email: "";
+    in-out property <string> firefox-password: "";
+    in-out property <string> firefox-verification-code: "";
+    in-out property <string> firefox-relay-url: "";
+    in-out property <string> firefox-relay-secret: "";
+    in-out property <bool> firefox-relay-consent: false;
+    callback firefox-sign-in(string, string);
+    callback firefox-submit-code(string);
+    callback firefox-sign-out();
+    callback firefox-load-locations();
+    callback firefox-select-location(string);
+    callback firefox-connect();
+    callback firefox-disconnect();
+    callback firefox-configure-relay(string, string);
+    callback firefox-clear-relay();
 
     title: "Ember";
     icon: @image-url("assets/ember_logo_128.png");
@@ -160,7 +193,7 @@ export component App inherits Window {
     Rectangle {
         x: 16px; y: page == 4 ? parent.height - 104px : parent.height - 58px; width: 188px; height: 42px;
         border-radius: 10px; background: Palette.sidebar-active-background;
-        opacity: page >= 4 ? 1 : 0;
+        opacity: page == 4 || page == 5 ? 1 : 0;
         animate y { duration: 160ms; easing: ease-out; }
         animate opacity { duration: 100ms; easing: ease-out; }
     }
@@ -268,6 +301,43 @@ export component App inherits Window {
                     width: parent.page-content-width; height: parent.page-content-height; opacity: Motion.page-in;
                     info: root.about-info; licenses: root.about-licenses;
                     open-contact => { root.open-contact(); }
+                }
+                if page == 6 : FirefoxVpnPage {
+                    x: parent.page-content-x; y: parent.page-content-y;
+                    width: parent.page-content-width; height: parent.page-content-height; opacity: Motion.page-in;
+                    has-account: root.firefox-has-account;
+                    needs-two-factor: root.firefox-needs-two-factor;
+                    email-link: root.firefox-email-link;
+                    connected: root.firefox-connected;
+                    busy: root.firefox-busy;
+                    locations: root.firefox-locations;
+                    selected-code: root.firefox-selected-code;
+                    country-name: root.firefox-country-name;
+                    auth-step: root.firefox-auth-step;
+                    auth-prompt: root.firefox-auth-prompt;
+                    auth-error: root.firefox-auth-error;
+                    captcha-image: root.firefox-captcha-image;
+                    has-captcha: root.firefox-has-captcha;
+                    progress: root.firefox-progress;
+                    error: root.firefox-error;
+                    relay-configured: root.firefox-relay-configured;
+                    relay-endpoint: root.firefox-relay-endpoint;
+                    email <=> root.firefox-email;
+                    password <=> root.firefox-password;
+                    verification-code <=> root.firefox-verification-code;
+                    relay-url <=> root.firefox-relay-url;
+                    relay-secret <=> root.firefox-relay-secret;
+                    relay-consent <=> root.firefox-relay-consent;
+                    back => { root.page = 2; }
+                    sign-in(email, password) => { root.firefox-sign-in(email, password); }
+                    submit-code(code) => { root.firefox-submit-code(code); }
+                    sign-out => { root.firefox-sign-out(); }
+                    load-locations => { root.firefox-load-locations(); }
+                    select-location(code) => { root.firefox-select-location(code); }
+                    connect => { root.firefox-connect(); }
+                    disconnect => { root.firefox-disconnect(); }
+                    configure-relay(endpoint, secret) => { root.firefox-configure-relay(endpoint, secret); }
+                    clear-relay => { root.firefox-clear-relay(); }
                 }
             }
         }

@@ -54,6 +54,7 @@ data class ControlPlaneRelayConfig(
     val endpoint: HttpUrl,
     val secret: String,
     val shared: Boolean = false,
+    val routeAllControlRequests: Boolean = false,
 ) {
     init {
         require(endpoint.isHttps) { "The relay must use HTTPS." }
@@ -66,6 +67,9 @@ data class ControlPlaneRelayConfig(
         }
         require(!shared || (secret.isEmpty() && endpoint.toString() == EMBER_SHARED_FIREFOX_RELAY_URL)) {
             "The built-in relay configuration is invalid."
+        }
+        require(!shared || !routeAllControlRequests) {
+            "The built-in relay cannot carry Firefox Account requests."
         }
         require(endpoint.queryParameter("url") == null && endpoint.queryParameter("health") == null) {
             "The relay URL must not contain reserved query parameters."
@@ -85,7 +89,8 @@ object ControlPlaneRelay {
             if (!response.isSuccessful) return@withContext false
             val payload = runCatching { JSONObject(response.body?.string().orEmpty()) }.getOrNull()
                 ?: return@withContext false
-            payload.optString("relay") == "ember-firefox-api" && payload.optBoolean("ready", false)
+            payload.optString("relay") in setOf("ember-firefox-api", "arman-vpn") &&
+                payload.optInt("version") == 1 && payload.optBoolean("ready", false)
         }
     }
 }
@@ -99,6 +104,9 @@ private class MozillaApiRelayInterceptor(
         if (original.url.host !in MOZILLA_CONTROL_PLANE_HOSTS) return chain.proceed(original)
         val relay = ControlPlaneHttp.relayConfigProvider?.invoke()?.takeIf {
             !it.shared || isSharedRelayTarget(original)
+        }
+        if (relay?.routeAllControlRequests == true) {
+            return relayRequest(original, relay, null)
         }
         val directResponse = try {
             chain.proceed(original)

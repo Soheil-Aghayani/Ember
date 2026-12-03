@@ -92,6 +92,57 @@ val fetchTunnelBinaries = tasks.register("fetchTunnelBinaries") {
     }
 }
 
+// Windows Firefox Account tunnelling uses Arman's upstream GPL-3.0 core and
+// privileged TUN service as separate executables. Verify the signed release
+// archive before copying only those runtime files into the app image.
+val armanArchiveName = "Arman-VPN-Windows-x64.zip"
+val armanArchiveSha256 = "d98cd4cc160befd26e60fd1e5bccf0b14590239a596f75f272cef3ff484ce851"
+val armanCoreDir = layout.buildDirectory.dir("arman-core").get().asFile
+val fetchArmanFirefoxCore = tasks.register("fetchArmanFirefoxCore") {
+    val coreFiles = listOf("arman-vpn-core.exe", "arman-vpn-tun.exe", "arman-vpn-tun.exe.sig")
+        .map { File(armanCoreDir, "Arman VPN/core/$it") }
+    outputs.files(coreFiles)
+    inputs.property("armanVersion", "1.0.21")
+    inputs.property("armanArchiveSha256", armanArchiveSha256)
+    doLast {
+        val downloads = layout.buildDirectory.dir("arman-downloads").get().asFile.apply { mkdirs() }
+        val archive = File(downloads, armanArchiveName)
+        if (!archive.isFile) {
+            val download = File(downloads, "$armanArchiveName.download")
+            check(!download.exists()) { "An unfinished Arman download exists; inspect and remove it before retrying: $download" }
+            val connection = URL("https://github.com/armanlife/arman-vpn-client/releases/download/v1.0.21/$armanArchiveName")
+                .openConnection().apply {
+                    connectTimeout = 20_000
+                    readTimeout = 120_000
+                }
+            try {
+                connection.getInputStream().use { input -> download.outputStream().use { input.copyTo(it) } }
+                val actual = MessageDigest.getInstance("SHA-256").digest(download.readBytes())
+                    .joinToString("") { "%02x".format(it) }
+                check(actual == armanArchiveSha256) {
+                    "Arman v1.0.21 archive checksum mismatch: expected $armanArchiveSha256, got $actual"
+                }
+                check(download.renameTo(archive)) { "Could not finalize the verified Arman archive: $archive" }
+            } catch (failure: Throwable) {
+                download.delete()
+                throw failure
+            }
+        }
+        val actual = MessageDigest.getInstance("SHA-256").digest(archive.readBytes())
+            .joinToString("") { "%02x".format(it) }
+        check(actual == armanArchiveSha256) {
+            "Arman v1.0.21 archive checksum mismatch: expected $armanArchiveSha256, got $actual"
+        }
+        copy {
+            from(zipTree(archive)) {
+                include(coreFiles.map { "Arman VPN/core/${it.name}" })
+            }
+            into(armanCoreDir)
+        }
+        check(coreFiles.all { it.isFile }) { "The verified Arman archive did not contain its Windows core/TUN files." }
+    }
+}
+
 // The native tunnel helper (Rust, ../helper) replaces the slow PowerShell helper. If cargo is not installed the
 // build continues and the app falls back to the PowerShell helper.
 val buildNativeHelper = tasks.register<Exec>("buildNativeHelper") {
@@ -111,7 +162,7 @@ val buildNativeHelper = tasks.register<Exec>("buildNativeHelper") {
 val isWindowsHost = System.getProperty("os.name").startsWith("Windows")
 if (isWindowsHost) {
     tasks.matching { it.name == "run" || it.name.startsWith("package") || it.name == "createDistributable" || it.name == "prepareAppResources" }
-        .configureEach { dependsOn(fetchTunnelBinaries, buildNativeHelper) }
+        .configureEach { dependsOn(fetchTunnelBinaries, buildNativeHelper, fetchArmanFirefoxCore) }
 }
 
 tasks.withType<Test> { useJUnitPlatform() }

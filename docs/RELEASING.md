@@ -16,9 +16,13 @@ The default output is `D:\Programming\Ember-releases\local-candidates`. The scri
 
 ## Current native Windows preview
 
-The Rust/Slint build is a separate preview installer that installs side-by-side with the older Kotlin desktop app. It is not the default replacement, and whole-device networking still needs owner testing.
+The Rust/Slint build is a separate preview installer that installs side-by-side with the older Kotlin desktop app. It is not the default replacement, and whole-device networking still needs owner testing. The experimental Firefox Account path uses Arman VPN v1.0.21 as a separate Windows core/TUN process; it requires a private compatible Mozilla API relay and has not been verified with a real account or on a live tunnel.
 
 ```powershell
+# Build the hidden Windows Firefox Account adapter app image and fetch the
+# checksummed Arman core/TUN runtime into desktop/build/arman-core/Arman VPN/core.
+.\gradlew.bat -p .\desktop createDistributable
+
 Set-Location ember-rs
 cargo test --workspace
 cargo build --release -p ember-ui
@@ -27,6 +31,10 @@ powershell -File installer\stage.ps1 -Resources 'C:\Program Files\Ember\app\reso
 & 'D:\Programming\tools\InnoSetup\ISCC.exe' /DVersion=2.0.4 `
   "/DSourceDir=$PWD\stage" "/DOutputDir=$PWD\Output" installer\ember-rs.iss
 ```
+
+The staged package places the Arman executables beside the hidden adapter and includes the upstream GPL-3.0 text and
+third-party notice. Keep the private Mozilla API relay secret out of the installer and source tree; users configure
+their own compatible relay in Ember. The currently shared Guardian relay is not the Firefox API relay.
 
 For direct downloads, sign the app and installer with a CA-trusted code-signing certificate whose publisher name is
 `Ember`. Keep the `.pfx` outside the repository; `Sign-Files.ps1` reads its password from the environment, a matching

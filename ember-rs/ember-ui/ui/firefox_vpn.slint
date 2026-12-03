@@ -1,0 +1,240 @@
+// Firefox Guardian is connected through Ember's local engine; this is a Windows-only account flow.
+import { Palette, Type, Icons, Tr } from "theme.slint";
+import { Card, Label, HRow, Button, IconAction, TextField } from "widgets.slint";
+
+export struct FirefoxLocation {
+    code: string,
+    name: string,
+    servers: int,
+}
+
+export component FirefoxVpnPage inherits Rectangle {
+    in property <bool> has-account;
+    in property <bool> needs-two-factor;
+    in property <bool> email-link;
+    in property <bool> connected;
+    in property <bool> busy;
+    in property <[FirefoxLocation]> locations;
+    in property <string> selected-code;
+    in property <string> country-name;
+    in property <string> auth-step;
+    in property <string> progress;
+    in property <string> auth-prompt;
+    in property <string> auth-error;
+    in property <image> captcha-image;
+    in property <bool> has-captcha;
+    in property <string> error;
+    in property <bool> relay-configured;
+    in property <string> relay-endpoint;
+    in-out property <string> email;
+    in-out property <string> password;
+    in-out property <string> verification-code;
+    in-out property <string> relay-url;
+    in-out property <string> relay-secret;
+    in-out property <bool> relay-consent: false;
+    callback back();
+    callback sign-in(string, string);
+    callback submit-code(string);
+    callback sign-out();
+    callback load-locations();
+    callback select-location(string);
+    callback connect();
+    callback disconnect();
+    callback configure-relay(string, string);
+    callback clear-relay();
+
+    Flickable {
+        content-height: body.preferred-height + 32px;
+        body := VerticalLayout {
+            spacing: 16px;
+            Rectangle {
+                height: 42px;
+                IconAction {
+                    x: Palette.rtl ? parent.width - 36px : 0px;
+                    icon: Palette.rtl ? Icons.chevron-right : Icons.chevron-left;
+                    tint: Palette.on-surface;
+                    clicked => { root.back(); }
+                }
+                Label {
+                    x: Palette.rtl ? 0px : 48px;
+                    width: parent.width - 48px;
+                    height: 42px;
+                    text: Tr.firefox-vpn-title;
+                    font-size: Type.headline-medium;
+                    font-weight: 600;
+                }
+            }
+            Label { text: Tr.firefox-vpn-description; muted: true; wrap: word-wrap; }
+            Card {
+                height: account-card.preferred-height;
+                account-card := VerticalLayout {
+                    padding: 18px; spacing: 12px;
+                    Label { text: Tr.firefox-vpn-account; font-size: Type.title-small; font-weight: 600; }
+                    if root.has-account : Label { text: Tr.firefox-vpn-signed-in; }
+                    if !root.has-account && !root.needs-two-factor : VerticalLayout {
+                        spacing: 8px;
+                        Label {
+                            text: Palette.rtl ? "با حساب Mozilla وارد شوید؛ رمز فقط برای ورود فرستاده می‌شود و ذخیره نخواهد شد." : "Sign in to your Mozilla Account. Your password is used for sign-in and is not saved.";
+                            muted: true; wrap: word-wrap;
+                        }
+                        TextField { placeholder: Palette.rtl ? "ایمیل حساب Firefox" : "Firefox Account email"; text <=> root.email; }
+                        TextField { placeholder: Palette.rtl ? "رمز عبور" : "Password"; password: true; text <=> root.password; }
+                        HRow {
+                            alignment: end; spacing: 8px; height: 40px;
+                            Button {
+                                text: Palette.rtl ? "ورود" : "Sign in"; primary: true;
+                                enabled: !root.busy && root.email != "" && root.password != "";
+                                clicked => { root.sign-in(root.email, root.password); }
+                            }
+                        }
+                    }
+                    if !root.has-account && root.needs-two-factor : VerticalLayout {
+                        spacing: 8px;
+                        Label {
+                            text: root.auth-prompt != "" ? root.auth-prompt : (Palette.rtl ? "کد یا پاسخ درخواستی Firefox را وارد کنید." : "Enter the code or answer Firefox requested.");
+                            muted: true; wrap: word-wrap;
+                        }
+                        if root.has-captcha : Image {
+                            source: root.captcha-image;
+                            width: 220px; height: 72px;
+                            image-fit: contain;
+                        }
+                        if !root.email-link : TextField {
+                            placeholder: root.auth-step == "need_captcha"
+                                ? (Palette.rtl ? "حروف تصویر" : "Characters in the image")
+                                : (root.auth-step == "need_totp"
+                                    ? (Palette.rtl ? "کد برنامهٔ احراز هویت" : "Authenticator code")
+                                    : (root.auth-step == "need_unblock_code"
+                                        ? (Palette.rtl ? "کد رفع مسدودی" : "Unblock code")
+                                        : (Palette.rtl ? "کد تأیید ایمیل" : "Email verification code")));
+                            text <=> root.verification-code;
+                        }
+                        if root.auth-error != "" : Label { text: root.auth-error; color: Palette.error; wrap: word-wrap; }
+                        HRow {
+                            alignment: end; spacing: 8px; height: 40px;
+                            Button {
+                                text: Palette.rtl ? "لغو ورود" : "Cancel sign-in"; enabled: !root.busy;
+                                clicked => { root.sign-out(); }
+                            }
+                            Button {
+                                text: root.email-link ? (Palette.rtl ? "پیوند ایمیل را تأیید کردم" : "I opened the email link") : (Palette.rtl ? "ادامه" : "Continue"); primary: true;
+                                enabled: !root.busy && (root.email-link || root.verification-code != "");
+                                clicked => { root.submit-code(root.verification-code); }
+                            }
+                        }
+                    }
+                    if root.has-account : HRow {
+                        alignment: end; spacing: 8px; height: 40px;
+                        Button { text: Tr.firefox-vpn-sign-out; enabled: !root.busy && !root.connected; clicked => { root.sign-out(); } }
+                    }
+                }
+            }
+            Card {
+                height: relay-card.preferred-height;
+                relay-card := VerticalLayout {
+                    padding: 18px; spacing: 10px;
+                    Label {
+                        text: Palette.rtl ? "واسط شخصی Mozilla (اختیاری)" : "Private Mozilla relay (optional)";
+                        font-size: Type.title-small; font-weight: 600;
+                    }
+                    Label {
+                        text: Palette.rtl
+                            ? "فقط از Worker خودتان استفاده کنید. تا وقتی فعال باشد همهٔ درخواست‌های ورود حساب Firefox و کنترل Mozilla از آن عبور می‌کند و Worker می‌تواند محتوایشان را ببیند؛ ترافیک تونل VPN از آن عبور نمی‌کند."
+                            : "Use a Worker you control. While enabled, it receives all Firefox Account and Mozilla control requests and can read their contents; VPN tunnel traffic does not pass through it.";
+                        muted: true; wrap: word-wrap;
+                    }
+                    if root.relay-configured : Label {
+                        text: (Palette.rtl ? "واسط فعال: " : "Relay active: ") + root.relay-endpoint;
+                        wrap: word-wrap;
+                    }
+                    if !root.relay-configured : VerticalLayout {
+                        spacing: 8px;
+                        TextField { placeholder: Palette.rtl ? "نشانی HTTPS مربوط به Worker" : "Worker HTTPS URL"; text <=> root.relay-url; }
+                        TextField { placeholder: Palette.rtl ? "کلید Worker" : "Worker secret"; password: true; text <=> root.relay-secret; }
+                        HRow {
+                            spacing: 8px; height: 36px;
+                            Rectangle {
+                                width: 22px; height: 22px; border-radius: 6px;
+                                border-width: 1px; border-color: root.relay-consent ? Palette.primary : Palette.outline-variant;
+                                background: root.relay-consent ? Palette.primary : transparent;
+                                if root.relay-consent : Image { source: Icons.check; colorize: Palette.on-primary; width: 14px; height: 14px; x: 4px; y: 4px; }
+                                TouchArea { mouse-cursor: pointer; clicked => { root.relay-consent = !root.relay-consent; } }
+                            }
+                            Label {
+                                text: Palette.rtl ? "می‌دانم این Worker داده‌های ورود حساب را می‌بیند." : "I understand this Worker can see my account sign-in data.";
+                                muted: true; wrap: word-wrap;
+                            }
+                        }
+                        HRow {
+                            alignment: end; spacing: 8px; height: 40px;
+                            Button {
+                                text: Palette.rtl ? "بررسی و ذخیرهٔ واسط" : "Check and save relay"; primary: true;
+                                enabled: !root.busy && root.relay-url != "" && root.relay-secret != "" && root.relay-consent;
+                                clicked => { root.configure-relay(root.relay-url, root.relay-secret); }
+                            }
+                        }
+                    }
+                    if root.relay-configured : HRow {
+                        alignment: end; spacing: 8px; height: 40px;
+                        Button { text: Palette.rtl ? "حذف واسط" : "Remove relay"; enabled: !root.busy && !root.connected; clicked => { root.clear-relay(); } }
+                    }
+                }
+            }
+            Card {
+                height: locations-card.preferred-height;
+                locations-card := VerticalLayout {
+                    padding: 18px; spacing: 12px;
+                    HRow {
+                        height: 40px; spacing: 8px;
+                        Label { text: Tr.firefox-vpn-locations; font-size: Type.title-small; font-weight: 600; horizontal-stretch: 1; }
+                        Button { text: Tr.firefox-vpn-load-locations; enabled: !root.busy && root.has-account && !root.connected; clicked => { root.load-locations(); } }
+                    }
+                    if root.locations.length == 0 : Label { text: Tr.firefox-vpn-no-locations; muted: true; wrap: word-wrap; }
+                    for location[index] in root.locations : Rectangle {
+                        height: 52px;
+                        border-radius: 12px;
+                        border-width: 1px;
+                        border-color: location.code == root.selected-code ? Palette.primary.with-alpha(0.35) : Palette.glass-edge;
+                        background: location.code == root.selected-code ? Palette.primary.with-alpha(0.14) : #ffffff.with-alpha(0.42);
+                        HRow {
+                            pad-start: 14px; pad-end: 14px; spacing: 10px;
+                            Label { text: location.name; horizontal-stretch: 1; }
+                            Label { text: location.code; muted: true; font-size: Type.body-small; }
+                        }
+                        TouchArea {
+                            enabled: !root.busy && !root.connected;
+                            mouse-cursor: pointer;
+                            clicked => { root.select-location(location.code); }
+                        }
+                    }
+                }
+            }
+            if root.progress != "" : Card {
+                height: 54px;
+                HRow { pad-start: 16px; Label { text: root.progress; muted: true; wrap: word-wrap; } }
+            }
+            if root.error != "" : Card {
+                height: 60px;
+                Label { x: 16px; y: 8px; width: parent.width - 32px; height: parent.height - 16px; text: root.error; color: Palette.error; wrap: word-wrap; }
+            }
+            if !root.connected : Label {
+                text: Palette.rtl
+                    ? "در اولین اتصال، ویندوز برای نصب سرویس تونل Arman اجازه می‌خواهد."
+                    : "The first connection asks Windows to install the Arman VPN tunnel service.";
+                muted: true; wrap: word-wrap;
+            }
+            HRow {
+                alignment: end; spacing: 8px; height: 44px;
+                if !root.connected : Button {
+                    text: Tr.firefox-vpn-connect; primary: true;
+                    enabled: !root.busy && root.has-account && root.locations.length > 0;
+                    clicked => { root.connect(); }
+                }
+                if root.connected : Button {
+                    text: Tr.firefox-vpn-disconnect; primary: true; enabled: !root.busy;
+                    clicked => { root.disconnect(); }
+                }
+            }
+        }
+    }
+}

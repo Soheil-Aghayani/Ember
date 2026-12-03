@@ -33,6 +33,7 @@ import ember.engine.EmberEngine
 import ember.subs.AUTO_NODE
 import ember.subs.sortNodes
 import ember.engine.appDataDir
+import ember.firefoxvpn.FirefoxVpnSidecar
 import ember.ui.EmberApp
 import ember.ui.EmberDesktopMetrics
 import ember.ui.EmberMacWindowTitleBar
@@ -49,6 +50,10 @@ import java.awt.event.ComponentEvent
 import java.awt.geom.RoundRectangle2D
 
 fun main(args: Array<String>) {
+    if (args.firstOrNull() == "--firefox-vpn-engine") {
+        FirefoxVpnSidecar.run(args)
+        return
+    }
     // Skiko's default Direct3D path leaves the borderless transparent window blank on some PCs (seen on Windows 10, 19045);
     // OpenGL draws it everywhere we tried. An explicit SKIKO_RENDER_API or -Dskiko.renderApi still wins.
     if (System.getProperty("os.name").startsWith("Windows") && System.getenv("SKIKO_RENDER_API") == null) {

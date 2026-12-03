@@ -26,15 +26,15 @@
 
 You paste a subscription link (`https://…/sub/…`). Ember downloads the server list, shows your data use and days left when the panel reports them, measures the delay and download speed of every server, sorts the list from fastest to slowest and connects through the server you pick. The servers run in [Xray-core](https://github.com/XTLS/Xray-core): VLESS (including REALITY), VMess, Trojan and Shadowsocks links.
 
-### Firefox VPN on Android and TV
+### Firefox VPN account tunnel
 
-An experimental, unofficial account-based Firefox VPN client is being developed for the shared Android phone/TV app. It is separate from Ember's subscription servers and from Firefox's built-in browser-only VPN; using a full-device tunnel requires an account eligible for Mozilla's device-wide service. After a direct Guardian request returns HTTP 451, Android can optionally retry only the account-status and connection-authorization requests through an Ember shared relay. A private relay can also be configured. The shared relay can read the forwarded account access token, but the client strips cookies; it does not receive the password or carry VPN browsing traffic. HTTP 406 responses are not sent through either relay. The shared relay Worker is deployed at `https://ember-firefox-relay.soheil-deutschly.workers.dev/`, and its public health check returns ready. The feature is not in the published 2.7.7 APK, has not been verified with a real Firefox account, and is not connected to the Windows Rust app.
+An experimental, unofficial Firefox VPN account tunnel is being developed for Windows, Android phone and Android TV. It is separate from Ember's subscription servers and Firefox's browser-only VPN; using a full-device tunnel requires an account eligible for Mozilla's device-wide service. The Android branch can optionally retry only Guardian status/authorization calls through the shared relay after HTTP 451. Windows uses the separately licensed Arman VPN core and its TUN service behind Ember's Rust UI; a private relay can carry its Mozilla control-plane requests. The shared Worker remains Guardian-only and is never used for Firefox Account credentials. A private relay can see forwarded Firefox Account request data, including login material and tokens; VPN browsing traffic does not pass through either relay. Windows supports email/password sign-in, email and authenticator codes, unblock codes, and CAPTCHA images, but not Arman's embedded browser sign-in for Google/Apple-only accounts. Neither platform path has been verified with a real Firefox Account and live tunnel, and the feature is not in the published Windows or Android releases.
 
 ### Target devices
 
 | Device | Status | Notes |
 |---|---|---|
-| Windows PC | Native Rust app 2.0.4 portable release | Windows 10/11, 64-bit. Whole-device mode is experimental. The portable ZIP includes the tunnel runtime; the executable has no publicly trusted code-signing certificate. |
+| Windows PC | Native Rust app 2.0.4 portable release; local Firefox VPN branch is experimental | Windows 10/11, 64-bit. Whole-device mode is experimental. The portable ZIP includes the tunnel runtime; the executable has no publicly trusted code-signing certificate. |
 | Android phone | Android 2.7.7 arm64 APK | Android 8.0 or newer. The local branch adds experimental Firefox VPN account/relay support; published 2.7.7 does not include it. Physical phone VPN and QR behavior remain unverified. |
 | Android TV | Android 2.7.7 shared APK; forced TV preview checked on API 34 emulator | Shared Flutter UI adapts for TV and the local branch also adds experimental Firefox VPN account/relay support. D-pad navigation was checked in preview; physical Sony BRAVIA BF1 behavior and VPN remain unverified. |
 
@@ -50,6 +50,7 @@ An experimental, unofficial account-based Firefox VPN client is being developed 
 | Addresses that skip the VPN (websites or IP ranges) | yes |
 | Tray icon, start with Windows, speed test through the tunnel | yes |
 | English and Persian (right-to-left), light and dark theme | yes |
+| Experimental Firefox Account tunnel through Mozilla Guardian | local Windows branch; not in the public release |
 
 <br>
 
@@ -82,7 +83,7 @@ See [`desktop/README.md`](desktop/README.md) for how the Windows modes work, the
 | `flutter/` | Flutter phone/TV UI, native-channel client, app assets, and add-to-app module |
 | `desktop/` | Earlier Windows desktop app: Kotlin/Compose UI, resources, and installer packaging |
 | `ember-rs/` | Current Windows Rust/Slint preview app and installer packaging |
-| `core/` | Platform-neutral JVM logic. The Windows app uses only its logging and connection-check helpers; the rest belongs to the older Android version |
+| `core/` | Platform-neutral JVM logic shared by the Windows Firefox VPN sidecar and Android/TV account branch, plus shared network helpers |
 | `helper/` | Native Rust helper for Windows whole-device tunnel setup |
 | `design/` | Design tokens, brand assets, store graphics, and third-party notices |
 | `tools/` | Repository utilities, asset converters, and local release-candidate packaging |
@@ -146,6 +147,7 @@ Ember is a fork of [FoxyVPN](https://github.com/Vauth/FoxyVPN) by Vauth, redesig
 - [Wintun](https://www.wintun.net/): Windows virtual network adapter
 - [Xray-core](https://github.com/XTLS/Xray-core) (MPL 2.0): runs the servers of a subscription link on Windows; downloaded at build time and checked against a pinned SHA-256
 - [sing-box](https://github.com/SagerNet/sing-box) (GPL-3.0-or-later): optional per-app routing in the Windows build; [v1.14.4 source](https://github.com/SagerNet/sing-box/releases/tag/v1.14.4)
+- [Arman VPN](https://github.com/armanlife/arman-vpn-client/tree/v1.0.21) (GPL-3.0): separate Firefox Account core and Windows TUN service used by the local experimental Windows account-VPN path; source and notices are staged in the installer.
 - [Conscrypt](https://github.com/google/conscrypt): TLS with ALPN on Android
 - [Solar icon set](https://www.figma.com/community/file/1166831539721848736) by 480 Design (CC BY 4.0): icons
 - [circle-flags](https://github.com/HatScripts/circle-flags) (MIT): country flags

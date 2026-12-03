@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod about;
 mod backend;
+mod firefox_vpn;
 mod lang;
 mod logs;
 mod releases;
@@ -23,6 +24,7 @@ use std::{
     },
     time::{Duration, Instant},
 };
+use serde_json::Value;
 
 /// Same wrap as `LOOP` in GlassOrb.kt: ten full turns, so every dot returns to where it started.
 const LOOP: f32 = 20.0 * std::f32::consts::PI;
@@ -58,6 +60,130 @@ struct SpriteCache {
     kitkat: bool,
     off: bool,
     on: bool,
+}
+
+#[derive(Default)]
+struct FirefoxUiState {
+    has_account: bool,
+    needs_two_factor: bool,
+    email_link: bool,
+    connected: bool,
+    busy: bool,
+    connecting: bool,
+    locations: Vec<FirefoxLocation>,
+    selected_code: String,
+    country_name: String,
+    auth_step: String,
+    auth_prompt: String,
+    auth_error: String,
+    captcha: Option<Image>,
+    progress: String,
+    error: String,
+    relay_configured: bool,
+    relay_endpoint: String,
+}
+
+fn apply_firefox_state(app: &App, state: &FirefoxUiState, locations: &Rc<VecModel<FirefoxLocation>>) {
+    locations.set_vec(state.locations.clone());
+    app.set_firefox_has_account(state.has_account);
+    app.set_firefox_needs_two_factor(state.needs_two_factor);
+    app.set_firefox_email_link(state.email_link);
+    app.set_firefox_connected(state.connected);
+    app.set_firefox_busy(state.busy);
+    app.set_firefox_locations(ModelRc::from(Rc::clone(locations)));
+    app.set_firefox_selected_code(state.selected_code.as_str().into());
+    app.set_firefox_country_name(state.country_name.as_str().into());
+    app.set_firefox_auth_step(state.auth_step.as_str().into());
+    app.set_firefox_auth_prompt(state.auth_prompt.as_str().into());
+    app.set_firefox_auth_error(state.auth_error.as_str().into());
+    app.set_firefox_has_captcha(state.captcha.is_some());
+    app.set_firefox_captcha_image(state.captcha.clone().unwrap_or_default());
+    app.set_firefox_progress(state.progress.as_str().into());
+    app.set_firefox_error(state.error.as_str().into());
+    app.set_firefox_relay_configured(state.relay_configured);
+    app.set_firefox_relay_endpoint(state.relay_endpoint.as_str().into());
+}
+
+fn absorb_firefox_result(state: &mut FirefoxUiState, result: &Value) {
+    if let Some(account) = result.get("hasAccount").and_then(Value::as_bool) {
+        state.has_account = account;
+    }
+    if let Some(needs_code) = result.get("needsTwoFactor").and_then(Value::as_bool) {
+        state.needs_two_factor = needs_code;
+    }
+    if let Some(email_link) = result.get("emailLink").and_then(Value::as_bool) {
+        state.email_link = email_link;
+    }
+    if let Some(prompt) = result.get("authPrompt").and_then(Value::as_str) {
+        state.auth_prompt = prompt.to_string();
+    }
+    if let Some(error) = result.get("authError").and_then(Value::as_str) {
+        state.auth_error = error.to_string();
+    }
+    if let Some(step) = result.get("authStep").and_then(Value::as_str) {
+        state.auth_step = step.to_string();
+    }
+    state.captcha = result.get("captchaPath").and_then(Value::as_str)
+        .and_then(|path| Image::load_from_path(std::path::Path::new(path)).ok());
+    if let Some(configured) = result.get("relayConfigured").and_then(Value::as_bool) {
+        state.relay_configured = configured;
+    }
+    if let Some(endpoint) = result.get("relayEndpoint").and_then(Value::as_str) {
+        state.relay_endpoint = endpoint.to_string();
+    }
+    if let Some(code) = result.get("selectedCode").and_then(Value::as_str) {
+        state.selected_code = code.to_string();
+    }
+    if let Some(name) = result.get("countryName").and_then(Value::as_str) {
+        if !name.is_empty() { state.country_name = name.to_string(); }
+    }
+    if let Some(locations) = result.get("locations").and_then(Value::as_array) {
+        state.locations = locations.iter().filter_map(|location| {
+            let code = location.get("code")?.as_str()?;
+            let name = location.get("name")?.as_str()?;
+            Some(FirefoxLocation {
+                code: code.into(),
+                name: name.into(),
+                servers: location.get("servers").and_then(Value::as_i64).unwrap_or(0).clamp(0, i32::MAX as i64) as i32,
+            })
+        }).collect();
+    }
+}
+
+fn request_firefox_action(
+    app: &App,
+    state: &Rc<std::cell::RefCell<FirefoxUiState>>,
+    locations: &Rc<VecModel<FirefoxLocation>>,
+    bridge: &firefox_vpn::FirefoxBridge,
+    action: &str,
+    code: Option<&str>,
+) {
+    request_firefox_command(app, state, locations, action, || bridge.request(action, code));
+}
+
+fn request_firefox_command(
+    app: &App,
+    state: &Rc<std::cell::RefCell<FirefoxUiState>>,
+    locations: &Rc<VecModel<FirefoxLocation>>,
+    action: &str,
+    send: impl FnOnce() -> Result<(), String>,
+) {
+    {
+        let mut current = state.borrow_mut();
+        current.busy = action != "status";
+        current.error.clear();
+        if action == "connect" { current.connecting = true; }
+        if action == "disconnect" { current.progress = "Disconnecting Firefox VPN…".into(); }
+        apply_firefox_state(app, &current, locations);
+    }
+    if let Err(error) = send() {
+        let mut current = state.borrow_mut();
+        current.busy = false;
+        current.connecting = false;
+        current.error = error;
+        current.progress.clear();
+        apply_firefox_state(app, &current, locations);
+    }
 }
 
 impl SpriteCache {
@@ -318,6 +444,18 @@ fn apply_language(app: &App, language: &str) {
     tr.set_firefox_vpn_title(s.firefox_vpn_title.into());
     tr.set_firefox_vpn_help(s.firefox_vpn_help.into());
     tr.set_open_firefox(s.open_firefox.into());
+    tr.set_firefox_vpn_description(s.firefox_vpn_description.into());
+    tr.set_firefox_vpn_account(s.firefox_vpn_account.into());
+    tr.set_firefox_vpn_sign_in(s.firefox_vpn_sign_in.into());
+    tr.set_firefox_vpn_sign_out(s.firefox_vpn_sign_out.into());
+    tr.set_firefox_vpn_load_locations(s.firefox_vpn_load_locations.into());
+    tr.set_firefox_vpn_locations(s.firefox_vpn_locations.into());
+    tr.set_firefox_vpn_connect(s.firefox_vpn_connect.into());
+    tr.set_firefox_vpn_disconnect(s.firefox_vpn_disconnect.into());
+    tr.set_firefox_vpn_account_missing(s.firefox_vpn_account_missing.into());
+    tr.set_firefox_vpn_no_locations(s.firefox_vpn_no_locations.into());
+    tr.set_firefox_vpn_signed_in(s.firefox_vpn_signed_in.into());
+    tr.set_firefox_vpn_choose_location(s.firefox_vpn_choose_location.into());
     tr.set_system(s.system.into());
     tr.set_startup_tray(s.startup_and_tray.into());
     tr.set_protection(s.protection.into());
@@ -1367,6 +1505,10 @@ fn main() {
     }
 
     let app = App::new().unwrap();
+    let firefox_bridge = Arc::new(firefox_vpn::FirefoxBridge::new(data_dir.clone()));
+    let firefox_state = Rc::new(std::cell::RefCell::new(FirefoxUiState::default()));
+    let firefox_locations = Rc::new(VecModel::<FirefoxLocation>::default());
+    app.set_firefox_locations(ModelRc::from(firefox_locations.clone()));
     // --light / --dark / --mint / --kitkat force the look; otherwise the Appearance setting decides
     let forced_theme = if has("--light") { Some(0) } else if has("--dark") { Some(1) } else if has("--mint") { Some(2) } else if has("--kitkat") { Some(3) } else { None };
     app.global::<Palette>().set_flavour(flavour(&engine.settings().theme(), forced_theme));
@@ -1387,14 +1529,142 @@ fn main() {
         ember_win::shell::open_url(about::CONTACT_LINK);
     });
     {
+        let bridge = Arc::clone(&firefox_bridge);
+        let state = Rc::clone(&firefox_state);
+        let locations = Rc::clone(&firefox_locations);
         let weak = app.as_weak();
         app.on_open_firefox_vpn(move || {
-            if !ember_win::shell::open_firefox()
-                && ember_win::shell::open_url("https://www.mozilla.org/firefox/new/")
-            {
-                if let Some(app) = weak.upgrade() {
-                    app.set_toast(lang::current().firefox_not_found.into());
+            if let Some(app) = weak.upgrade() {
+                app.set_page(6);
+                request_firefox_action(&app, &state, &locations, &bridge, "status", None);
+            }
+        });
+    }
+    {
+        let bridge = Arc::clone(&firefox_bridge);
+        let state = Rc::clone(&firefox_state);
+        let locations = Rc::clone(&firefox_locations);
+        let weak = app.as_weak();
+        app.on_firefox_sign_in(move |email, password| {
+            if let Some(app) = weak.upgrade() {
+                app.set_firefox_password(SharedString::new());
+                app.set_firefox_error(SharedString::new());
+                let email = email.to_string();
+                let password = password.to_string();
+                request_firefox_command(&app, &state, &locations, "signIn", || bridge.sign_in(&email, &password));
+            }
+        });
+    }
+    {
+        let bridge = Arc::clone(&firefox_bridge);
+        let state = Rc::clone(&firefox_state);
+        let locations = Rc::clone(&firefox_locations);
+        let weak = app.as_weak();
+        app.on_firefox_submit_code(move |code| {
+            if let Some(app) = weak.upgrade() {
+                app.set_firefox_verification_code(SharedString::new());
+                let code = if state.borrow().email_link { "continue".to_string() } else { code.to_string() };
+                request_firefox_command(&app, &state, &locations, "submitCode", || bridge.submit_code(&code));
+            }
+        });
+    }
+    {
+        let bridge = Arc::clone(&firefox_bridge);
+        let state = Rc::clone(&firefox_state);
+        let locations = Rc::clone(&firefox_locations);
+        let weak = app.as_weak();
+        app.on_firefox_sign_out(move || {
+            if let Some(app) = weak.upgrade() {
+                app.set_firefox_password(SharedString::new());
+                app.set_firefox_verification_code(SharedString::new());
+                request_firefox_action(&app, &state, &locations, &bridge, "signOut", None);
+            }
+        });
+    }
+    {
+        let bridge = Arc::clone(&firefox_bridge);
+        let state = Rc::clone(&firefox_state);
+        let locations = Rc::clone(&firefox_locations);
+        let weak = app.as_weak();
+        app.on_firefox_configure_relay(move |endpoint, secret| {
+            if let Some(app) = weak.upgrade() {
+                app.set_firefox_relay_secret(SharedString::new());
+                app.set_firefox_relay_consent(false);
+                let endpoint = endpoint.to_string();
+                let secret = secret.to_string();
+                request_firefox_command(&app, &state, &locations, "configureRelay", || bridge.configure_relay(&endpoint, &secret));
+            }
+        });
+    }
+    {
+        let bridge = Arc::clone(&firefox_bridge);
+        let state = Rc::clone(&firefox_state);
+        let locations = Rc::clone(&firefox_locations);
+        let weak = app.as_weak();
+        app.on_firefox_clear_relay(move || {
+            if let Some(app) = weak.upgrade() {
+                app.set_firefox_relay_url(SharedString::new());
+                app.set_firefox_relay_secret(SharedString::new());
+                app.set_firefox_relay_consent(false);
+                request_firefox_action(&app, &state, &locations, &bridge, "clearRelay", None);
+            }
+        });
+    }
+    {
+        let bridge = Arc::clone(&firefox_bridge);
+        let state = Rc::clone(&firefox_state);
+        let locations = Rc::clone(&firefox_locations);
+        let weak = app.as_weak();
+        app.on_firefox_load_locations(move || {
+            if let Some(app) = weak.upgrade() {
+                request_firefox_action(&app, &state, &locations, &bridge, "locations", None);
+            }
+        });
+    }
+    {
+        let bridge = Arc::clone(&firefox_bridge);
+        let state = Rc::clone(&firefox_state);
+        let locations = Rc::clone(&firefox_locations);
+        let weak = app.as_weak();
+        app.on_firefox_select_location(move |code| {
+            if let Some(app) = weak.upgrade() {
+                request_firefox_action(&app, &state, &locations, &bridge, "select", Some(code.as_str()));
+            }
+        });
+    }
+    {
+        let bridge = Arc::clone(&firefox_bridge);
+        let state = Rc::clone(&firefox_state);
+        let locations = Rc::clone(&firefox_locations);
+        let engine = engine.clone();
+        let weak = app.as_weak();
+        app.on_firefox_connect(move || {
+            if let Some(app) = weak.upgrade() {
+                if engine.snapshot().state != ConnState::Disconnected {
+                    let mut current = state.borrow_mut();
+                    current.error = "Disconnect the current Ember server before starting Firefox VPN.".into();
+                    apply_firefox_state(&app, &current, &locations);
+                    return;
                 }
+                request_firefox_action(&app, &state, &locations, &bridge, "connect", None);
+            }
+        });
+    }
+    {
+        let bridge = Arc::clone(&firefox_bridge);
+        let state = Rc::clone(&firefox_state);
+        let locations = Rc::clone(&firefox_locations);
+        let weak = app.as_weak();
+        app.on_firefox_disconnect(move || {
+            if let Some(app) = weak.upgrade() {
+                {
+                    let mut current = state.borrow_mut();
+                    current.busy = true;
+                    current.error.clear();
+                    current.progress = "Disconnecting Firefox VPN…".into();
+                    apply_firefox_state(&app, &current, &locations);
+                }
+                request_firefox_action(&app, &state, &locations, &bridge, "disconnect", None);
             }
         });
     }
@@ -1454,9 +1724,15 @@ fn main() {
     {
         let engine = engine.clone();
         let intentional_disconnect = Rc::clone(&intentional_disconnect);
+        let firefox_state = Rc::clone(&firefox_state);
         let weak = app.as_weak();
         app.on_orb_clicked(move || {
-            if engine.snapshot().state != ConnState::Disconnected {
+            if firefox_state.borrow().connected || firefox_state.borrow().connecting {
+                if let Some(app) = weak.upgrade() {
+                    app.set_page(6);
+                    app.set_toast("Disconnect Firefox VPN before changing Ember connections.".into());
+                }
+            } else if engine.snapshot().state != ConnState::Disconnected {
                 intentional_disconnect.set(true);
                 engine.disconnect();
             } else if engine.selected_node().is_none() {
@@ -1530,6 +1806,9 @@ fn main() {
     let timer = slint::Timer::default();
     let weak = app.as_weak();
     let engine_for_timer = engine.clone();
+    let firefox_bridge_for_timer = Arc::clone(&firefox_bridge);
+    let firefox_state_for_timer = Rc::clone(&firefox_state);
+    let firefox_locations_for_timer = Rc::clone(&firefox_locations);
     let state_cell = Rc::new(std::cell::Cell::new(ConnState::Disconnected));
     let state_for_main = Rc::clone(&state_cell);
     let intentional_disconnect_for_timer = Rc::clone(&intentional_disconnect);
@@ -1551,7 +1830,125 @@ fn main() {
         let app = weak.unwrap();
         let engine = &engine_for_timer;
         let intentional_disconnect = &intentional_disconnect_for_timer;
+        let firefox_state = &firefox_state_for_timer;
+        let firefox_locations = &firefox_locations_for_timer;
+        let firefox_bridge = &firefox_bridge_for_timer;
         tick += 1;
+
+        for message in firefox_bridge.drain() {
+            if let Some(event) = message.get("event").and_then(Value::as_str) {
+                match event {
+                    "progress" => {
+                        if let Some(text) = message.get("message").and_then(Value::as_str) {
+                            let mut current = firefox_state.borrow_mut();
+                            current.progress = text.to_string();
+                            apply_firefox_state(&app, &current, firefox_locations);
+                        }
+                    }
+                    "connectionError" => {
+                        let mut current = firefox_state.borrow_mut();
+                        current.error = message.get("message").and_then(Value::as_str).unwrap_or("Firefox VPN lost authorization.").to_string();
+                        current.connected = false;
+                        current.connecting = false;
+                        current.busy = false;
+                        current.progress.clear();
+                        apply_firefox_state(&app, &current, firefox_locations);
+                    }
+                    "processExited" => {
+                        if firefox_state.borrow().connected || firefox_state.borrow().connecting {
+                            let mut current = firefox_state.borrow_mut();
+                            current.error = "The Firefox VPN engine stopped. Windows is closing its tunnel.".into();
+                            current.connected = false;
+                            current.connecting = false;
+                            current.busy = false;
+                            current.progress.clear();
+                            apply_firefox_state(&app, &current, firefox_locations);
+                        }
+                    }
+                    _ => {}
+                }
+                continue;
+            }
+
+            let action = message.get("action").and_then(Value::as_str).unwrap_or("");
+            let ok = message.get("ok").and_then(Value::as_bool).unwrap_or(false);
+            let result = message.get("result").unwrap_or(&Value::Null);
+            if !ok {
+                let mut current = firefox_state.borrow_mut();
+                current.busy = false;
+                if action == "connect" {
+                    current.connected = false;
+                    current.connecting = false;
+                }
+                current.progress.clear();
+                current.error = message.get("error").and_then(Value::as_str).unwrap_or("Firefox VPN could not complete that action.").to_string();
+                apply_firefox_state(&app, &current, firefox_locations);
+                continue;
+            }
+
+            match action {
+                "connect" => {
+                    let mut current = firefox_state.borrow_mut();
+                    absorb_firefox_result(&mut current, result);
+                    current.connected = result.get("connected").and_then(Value::as_bool).unwrap_or(false);
+                    current.connecting = false;
+                    current.busy = false;
+                    current.progress.clear();
+                    current.error.clear();
+                    if !current.connected {
+                        current.error = "Firefox VPN did not confirm that its Windows tunnel is running.".into();
+                    }
+                    apply_firefox_state(&app, &current, firefox_locations);
+                    if current.connected {
+                        app.set_toast(format!("Firefox VPN connected · {}", current.country_name).into());
+                        if let Some((tray, _)) = &tray {
+                            tray.notify("Firefox VPN connected", &current.country_name);
+                        }
+                    }
+                }
+                "verify" => {
+                    let mut current = firefox_state.borrow_mut();
+                    absorb_firefox_result(&mut current, result);
+                    current.connected = result.get("connected").and_then(Value::as_bool).unwrap_or(false);
+                    current.connecting = false;
+                    current.busy = false;
+                    current.progress.clear();
+                    current.error.clear();
+                    apply_firefox_state(&app, &current, firefox_locations);
+                    if current.connected {
+                        app.set_toast(format!("Firefox VPN connected · {}", current.country_name).into());
+                        if let Some((tray, _)) = &tray {
+                            tray.notify("Firefox VPN connected", &current.country_name);
+                        }
+                    }
+                }
+                "disconnect" => {
+                    let mut current = firefox_state.borrow_mut();
+                    current.connected = false;
+                    current.connecting = false;
+                    current.busy = false;
+                    current.progress.clear();
+                    apply_firefox_state(&app, &current, firefox_locations);
+                }
+                "status" => {
+                    let mut current = firefox_state.borrow_mut();
+                    absorb_firefox_result(&mut current, result);
+                    current.connected = result.get("connected").and_then(Value::as_bool).unwrap_or(false);
+                    current.busy = false;
+                    current.progress.clear();
+                    apply_firefox_state(&app, &current, firefox_locations);
+                }
+                _ => {
+                    let mut current = firefox_state.borrow_mut();
+                    absorb_firefox_result(&mut current, result);
+                    current.busy = false;
+                    current.progress.clear();
+                    current.error.clear();
+                    apply_firefox_state(&app, &current, firefox_locations);
+                }
+            }
+        }
+
         // while Appearance is "System", follow Windows when its setting changes (checked every two seconds)
         if forced_theme.is_none() && tick.is_multiple_of(60) && engine.settings().theme() == "System" {
             let now = flavour("System", None);
@@ -1613,7 +2010,11 @@ fn main() {
                         style_window_soon(&app);
                     }
                     ember_win::tray::TrayEvent::Command(TRAY_TOGGLE) => {
-                        if engine.snapshot().state == ConnState::Disconnected {
+                        if firefox_state.borrow().connected || firefox_state.borrow().connecting {
+                            let _ = app.show();
+                            app.set_page(6);
+                            request_firefox_action(&app, firefox_state, firefox_locations, firefox_bridge, "disconnect", None);
+                        } else if engine.snapshot().state == ConnState::Disconnected {
                             engine.connect_selected();
                         } else {
                             intentional_disconnect.set(true);
@@ -1622,7 +2023,13 @@ fn main() {
                     }
                     ember_win::tray::TrayEvent::Command(TRAY_RECONNECT) => {
                         show_failure_actions = false;
-                        engine.connect_selected();
+                        if firefox_state.borrow().connected || firefox_state.borrow().connecting {
+                            let _ = app.show();
+                            app.set_page(6);
+                            request_firefox_action(&app, firefox_state, firefox_locations, firefox_bridge, "status", None);
+                        } else {
+                            engine.connect_selected();
+                        }
                     }
                     ember_win::tray::TrayEvent::Command(TRAY_LOGS) => {
                         let _ = app.show();
@@ -1751,6 +2158,7 @@ fn main() {
     slint::run_event_loop_until_quit().unwrap();
     drop(motion_timer);
     drop(timer); // takes the tray icon with it
+    firefox_bridge.shutdown();
     engine.shutdown();
 }
 
