@@ -257,11 +257,13 @@ private class MozillaApiRelayInterceptor(
             )
 }
 
-const val MOZILLA_VPN_USER_AGENT = "MozillaVPN/2.35.0 (sys:linux; iap:true)"
+const val MOZILLA_VPN_USER_AGENT =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:158.0) Gecko/20100101 Firefox/158.0"
 
 fun Request.Builder.applyMozillaVpnHeaders(): Request.Builder {
     header("User-Agent", MOZILLA_VPN_USER_AGENT)
     header("Accept", "application/json")
+    header("Accept-Encoding", "identity")
     return this
 }
 

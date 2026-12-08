@@ -81,6 +81,7 @@ class FastlyChallengeSolver(
     ): String {
         val request = Request.Builder().url(url)
             .header("User-Agent", MOZILLA_VPN_USER_AGENT)
+            .header("Accept-Encoding", "identity")
             .header("Accept", accept)
             .build()
         client.newCall(request).execute().use { response ->
@@ -115,6 +116,7 @@ class FastlyChallengeSolver(
             .header("Accept", "text/plain")
             .header("Content-Type", "application/json")
             .header("User-Agent", MOZILLA_VPN_USER_AGENT)
+            .header("Accept-Encoding", "identity")
             .header("Origin", baseOrigin(prefixUrl))
             .post(ByteArray(0).toRequestBody(null))
             .build()
@@ -234,6 +236,7 @@ class FastlyChallengeSolver(
                 .header("Content-Type", "application/json")
                 .header("Accept", "application/json")
                 .header("User-Agent", MOZILLA_VPN_USER_AGENT)
+                .header("Accept-Encoding", "identity")
                 .header("Origin", baseOrigin(prefixUrl))
                 .post(postBody)
                 .build()
