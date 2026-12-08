@@ -33,11 +33,14 @@ class FastlyChallengeSolver(
 
     private class NoChallengePage : Exception()
 
-    suspend fun solveAndInstall() = withContext(Dispatchers.IO) {
+    suspend fun solveAndInstall(
+        challengeUrl: String? = null,
+        challengeBody: String? = null,
+    ) = withContext(Dispatchers.IO) {
         var lastError: Exception? = null
         for (base in listOf("https://api.accounts.firefox.com", "https://accounts.firefox.com")) {
             try {
-                solveOnHost(base)
+                solveOnHost(base, challengeUrl, challengeBody)
                 return@withContext
             } catch (_: NoChallengePage) {
                 continue
@@ -196,7 +199,7 @@ class FastlyChallengeSolver(
         }
     }
 
-    private fun solveOnHost(base: String) {
+    private fun solveOnHost(base: String, challengeUrl: String?, challengeBody: String?) {
         val solverJar = SimpleCookieJar()
         val solver = ControlPlaneHttp.client.newBuilder()
             .cookieJar(solverJar)
@@ -205,7 +208,9 @@ class FastlyChallengeSolver(
             .build()
 
         val pageUrl = "$base/"
-        val (page, isChallenge) = fetchChallengePage(solver, pageUrl)
+        val initialPage = challengeBody?.takeIf { challengeUrl?.startsWith(base) == true }
+        val (page, isChallenge) = initialPage?.let { it to (it.contains("/_fs-ch-") && it.contains("Client Challenge")) }
+            ?: fetchChallengePage(solver, pageUrl)
         if (!isChallenge) throw NoChallengePage()
 
         val prefixMatch = CHALLENGE_PREFIX_REGEX.find(page)

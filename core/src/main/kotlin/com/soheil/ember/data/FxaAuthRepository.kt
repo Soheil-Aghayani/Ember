@@ -305,8 +305,10 @@ class FxaAuthRepository(
         var response: Response = ControlPlaneHttp.client.newCall(buildRequest()).execute()
         var attempts = 1
         while (response.code == 406 && attempts < FXA_MAX_CHALLENGE_ATTEMPTS) {
+            val challengeBody = response.body?.string().orEmpty()
+            val challengeUrl = response.request.url.toString()
             response.close()
-            challengeSolver.solveAndInstall()
+            challengeSolver.solveAndInstall(challengeUrl, challengeBody)
             response = ControlPlaneHttp.client.newCall(buildRequest()).execute()
             attempts++
         }
