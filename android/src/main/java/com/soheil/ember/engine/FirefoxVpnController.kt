@@ -2,7 +2,7 @@ package com.soheil.ember.engine
 
 import android.content.Context
 import com.soheil.ember.data.AndroidAuthTokenStore
-import com.soheil.ember.data.BrowserSignIn
+import com.soheil.ember.data.BrowserAuthorization
 import com.soheil.ember.data.ControlPlaneHttp
 import com.soheil.ember.data.FxaAuthRepository
 import com.soheil.ember.data.FastlyChallengeSolver
@@ -67,9 +67,8 @@ class FirefoxVpnController(context: Context, captchaPrompt: (String) -> String) 
         return auth.startLogin(email, password).getOrThrow()
     }
 
-    suspend fun signInInBrowser(openBrowser: (String) -> Unit) {
+    suspend fun signIn(authorization: BrowserAuthorization) {
         auth.clearPendingSession()
-        val authorization = BrowserSignIn(openBrowser).authorize().getOrThrow()
         auth.signInWithAuthorizationCode(authorization).getOrThrow()
     }
 

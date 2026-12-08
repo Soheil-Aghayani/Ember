@@ -53,6 +53,12 @@
         </activity>
 
         <activity
+            android:name=".FirefoxAccountSignInActivity"
+            android:exported="false"
+            android:theme="@style/Theme.EmberVpn"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".ComposeMainActivity"
             android:exported="false"
             android:theme="@style/Theme.EmberVpn"

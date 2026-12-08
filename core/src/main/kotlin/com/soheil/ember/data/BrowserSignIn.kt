@@ -1,81 +1,78 @@
 package com.soheil.ember.data
 
-import java.net.InetAddress
-import java.net.ServerSocket
-import java.net.SocketTimeoutException
+import java.net.URI
 import java.net.URLDecoder
 import java.net.URLEncoder
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
 
-/** What FxA needs to turn the browser's answer into tokens, see [FxaAuthRepository.signInWithAuthorizationCode]. */
+/** What FxA needs to turn the browser's answer into tokens. */
 class BrowserAuthorization(val code: String, val verifier: String, val redirectUri: String)
 
-/**
- * Sign-in in the user's own browser, the way Mozilla's own apps do it: the page at accounts.firefox.com takes the
- * email and password (or a passkey, Google or Apple sign-in), then sends the browser back to a port this app listens
- * on, with a one-time code. The app never sees the password, and a real browser gets through Mozilla's bot check.
- */
-class BrowserSignIn(private val openBrowser: (String) -> Unit) {
+/** A short-lived PKCE request; the verifier stays in Ember and is never sent to the sign-in page. */
+data class BrowserSignInRequest(
+    val authorizationUrl: String,
+    val redirectUri: String,
+    val state: String,
+    val verifier: String,
+)
 
-    suspend fun authorize(timeoutSeconds: Int = 300): Result<BrowserAuthorization> = withContext(Dispatchers.IO) {
-        runCatching {
-            val random = SecureRandom()
-            val verifier = ByteArray(48).also(random::nextBytes).let { Base64.getUrlEncoder().withoutPadding().encodeToString(it) }
-            val challenge = Base64.getUrlEncoder().withoutPadding()
-                .encodeToString(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray()))
-            val state = ByteArray(16).also(random::nextBytes).let { Base64.getUrlEncoder().withoutPadding().encodeToString(it) }
+/** Builds and validates the Firefox Accounts OAuth flow used by Ember's in-app sign-in page. */
+object BrowserSignIn {
+    fun createAuthorizationRequest(redirectUri: String): BrowserSignInRequest {
+        val redirect = URI(redirectUri)
+        require(
+            redirect.scheme == "http" && redirect.host == "127.0.0.1" &&
+                redirect.port in 1..65535 && redirect.path == "/callback" &&
+                redirect.rawQuery == null && redirect.rawFragment == null,
+        ) { "Firefox sign-in needs a loopback callback." }
 
-            ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
-                server.soTimeout = 1000
-                val redirect = "http://127.0.0.1:${server.localPort}/callback"
-                openBrowser(authorizationUrl(redirect, state, challenge))
+        val random = SecureRandom()
+        val verifier = ByteArray(48).also(random::nextBytes)
+            .let { Base64.getUrlEncoder().withoutPadding().encodeToString(it) }
+        val challenge = Base64.getUrlEncoder().withoutPadding()
+            .encodeToString(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray()))
+        val state = ByteArray(16).also(random::nextBytes)
+            .let { Base64.getUrlEncoder().withoutPadding().encodeToString(it) }
+        return BrowserSignInRequest(
+            authorizationUrl = authorizationUrl(redirectUri, state, challenge),
+            redirectUri = redirectUri,
+            state = state,
+            verifier = verifier,
+        )
+    }
 
-                val deadline = System.currentTimeMillis() + timeoutSeconds * 1000L
-                while (System.currentTimeMillis() < deadline) {
-                    currentCoroutineContext().ensureActive()
-                    val socket = try {
-                        server.accept()
-                    } catch (_: SocketTimeoutException) {
-                        continue
-                    }
-                    socket.use {
-                        it.soTimeout = 5000
-                        val line = it.getInputStream().bufferedReader().readLine().orEmpty()
-                        val query = line.split(' ').getOrNull(1)?.substringAfter('?', "").orEmpty()
-                        val params = query.split('&').filter { p -> p.isNotEmpty() }.associate { p ->
-                            val (k, v) = p.split('=', limit = 2).let { kv -> kv[0] to kv.getOrElse(1) { "" } }
-                            URLDecoder.decode(k, "UTF-8") to URLDecoder.decode(v, "UTF-8")
-                        }
-                        val ok = params["state"] == state && !params["code"].isNullOrEmpty()
-                        val message = if (ok) "You are signed in. You can close this tab and return to Ember."
-                        else "Sign-in was not completed. Return to Ember and try again."
-                        val body = "<!doctype html><meta charset=utf-8><title>Ember</title>" +
-                            "<body style=\"font-family:system-ui;text-align:center;margin-top:20vh\"><h2>$message</h2>"
-                        val bytes = body.toByteArray()
-                        it.getOutputStream().apply {
-                            write(("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n").toByteArray())
-                            write(bytes)
-                            flush()
-                        }
-                        if (ok) return@runCatching BrowserAuthorization(params.getValue("code"), verifier, redirect)
-                        val error = params["error_description"] ?: params["error"]
-                        if (error != null) throw IllegalStateException("Mozilla refused the sign-in: $error")
-                    }
-                }
-                throw IllegalStateException("Sign-in in the browser took too long. Try again.")
-            }
-        }.onFailure { if (it is CancellationException) throw it }
+    fun parseAuthorizationCallback(
+        callbackUrl: String,
+        request: BrowserSignInRequest,
+    ): BrowserAuthorization {
+        val callback = URI(callbackUrl)
+        val expected = URI(request.redirectUri)
+        require(
+            callback.scheme == expected.scheme && callback.host == expected.host &&
+                callback.port == expected.port && callback.path == expected.path &&
+                callback.userInfo == null && callback.rawFragment == null,
+        ) { "Firefox returned an unexpected sign-in address." }
+
+        val params = mutableMapOf<String, String>()
+        for (part in callback.rawQuery.orEmpty().split('&').filter(String::isNotEmpty)) {
+            val pair = part.split('=', limit = 2)
+            val key = URLDecoder.decode(pair[0], "UTF-8")
+            val value = URLDecoder.decode(pair.getOrElse(1) { "" }, "UTF-8")
+            require(!params.containsKey(key)) { "Firefox returned an invalid sign-in response." }
+            params[key] = value
+        }
+        require(params["state"] == request.state) { "Firefox sign-in could not be verified. Try again." }
+        val error = params["error_description"] ?: params["error"]
+        if (!error.isNullOrBlank()) throw IllegalStateException("Mozilla refused the sign-in: $error")
+        val code = params["code"]?.takeIf(String::isNotBlank)
+            ?: throw IllegalStateException("Firefox did not complete sign-in. Try again.")
+        return BrowserAuthorization(code, request.verifier, request.redirectUri)
     }
 
     private fun authorizationUrl(redirect: String, state: String, challenge: String): String {
-        fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+        fun enc(value: String) = URLEncoder.encode(value, "UTF-8")
         return "https://accounts.firefox.com/authorization?client_id=${enc(FIREFOX_CLIENT_ID)}&scope=${enc(OAUTH_SCOPE)}" +
             "&state=${enc(state)}&response_type=code&access_type=offline&code_challenge=${enc(challenge)}" +
             "&code_challenge_method=S256&redirect_uri=${enc(redirect)}"

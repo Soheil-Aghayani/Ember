@@ -1211,14 +1211,10 @@ class _FirefoxAccountSection extends StatefulWidget {
 }
 
 class _FirefoxAccountSectionState extends State<_FirefoxAccountSection> {
-  final _email = TextEditingController();
-  final _password = TextEditingController();
   final _code = TextEditingController();
   FirefoxVpnStatus? _status;
   bool _loading = true;
   bool _busy = false;
-  bool _passwordVisible = false;
-  bool _passwordSignInExpanded = false;
   String? _message;
 
   EmberUi get ui => widget.ui;
@@ -1231,8 +1227,6 @@ class _FirefoxAccountSectionState extends State<_FirefoxAccountSection> {
 
   @override
   void dispose() {
-    _email.dispose();
-    _password.dispose();
     _code.dispose();
     super.dispose();
   }
@@ -1249,36 +1243,20 @@ class _FirefoxAccountSectionState extends State<_FirefoxAccountSection> {
   Future<void> _signIn() async {
     setState(() => _busy = true);
     try {
-      final needsCode = await ui.run(
-        () => ui.api.signInFirefoxVpn(_email.text, _password.text),
+      final response = await ui.run(
+        () => ui.api.signInFirefoxVpn(
+          title: ui.strings.get('mozillaVpnTitle'),
+          cancelLabel: ui.strings.get('cancel'),
+          errorLabel: ui.strings.get('mozillaVpnSignInError'),
+        ),
       );
-      if (!mounted || needsCode == null) return;
-      _password.clear();
+      if (!mounted || response == null || response['cancelled'] == true) return;
+      final needsCode = response['needsTwoFactor'] as bool? ?? false;
       setState(() {
-        _passwordVisible = false;
         _message = needsCode
             ? ui.strings.get('mozillaVpnTwoFactorHelp')
             : ui.strings.get('mozillaVpnSignedIn');
       });
-      await _load();
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _signInInBrowser() async {
-    setState(() {
-      _busy = true;
-      _message = ui.strings.get('mozillaVpnSignInBrowserWaiting');
-    });
-    try {
-      final signedIn = await ui.run(() => ui.api.signInFirefoxVpnInBrowser());
-      if (!mounted) return;
-      if (signedIn != true) {
-        setState(() => _message = null);
-        return;
-      }
-      setState(() => _message = ui.strings.get('mozillaVpnSignedIn'));
       await _load();
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -1324,10 +1302,8 @@ class _FirefoxAccountSectionState extends State<_FirefoxAccountSection> {
       final signedOut = await ui.run(() => ui.api.signOutFirefoxVpn());
       if (!mounted || signedOut != true) return;
       _code.clear();
-      _password.clear();
       setState(() {
         _message = null;
-        _passwordVisible = false;
       });
       await _load();
     } finally {
@@ -1514,69 +1490,9 @@ class _FirefoxAccountSectionState extends State<_FirefoxAccountSection> {
           ] else ...[
             const SizedBox(height: 14),
             FilledButton(
-              onPressed: _busy ? null : _signInInBrowser,
-              child: _buttonContent(copy.get('mozillaVpnSignInBrowser')),
+              onPressed: _busy ? null : _signIn,
+              child: _buttonContent(copy.get('mozillaVpnSignIn')),
             ),
-            TextButton(
-              onPressed: _busy
-                  ? null
-                  : () => setState(() {
-                      _passwordSignInExpanded = !_passwordSignInExpanded;
-                    }),
-              child: Text(
-                copy.get(
-                  _passwordSignInExpanded
-                      ? 'mozillaVpnHidePasswordSignIn'
-                      : 'mozillaVpnUsePasswordSignIn',
-                ),
-              ),
-            ),
-            if (_passwordSignInExpanded) ...[
-              TextField(
-                controller: _email,
-                enabled: !_busy,
-                onChanged: (_) => setState(() {}),
-                keyboardType: TextInputType.emailAddress,
-                textInputAction: TextInputAction.next,
-                autocorrect: false,
-                decoration: InputDecoration(
-                  labelText: copy.get('mozillaVpnEmail'),
-                  border: const OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _password,
-                enabled: !_busy,
-                onChanged: (_) => setState(() {}),
-                obscureText: !_passwordVisible,
-                autocorrect: false,
-                enableSuggestions: false,
-                textInputAction: TextInputAction.done,
-                decoration: InputDecoration(
-                  labelText: copy.get('mozillaVpnPassword'),
-                  border: const OutlineInputBorder(),
-                  suffixIcon: IconButton(
-                    tooltip: copy.get(
-                      _passwordVisible ? 'hidePassword' : 'showPassword',
-                    ),
-                    onPressed: () =>
-                        setState(() => _passwordVisible = !_passwordVisible),
-                    icon: SolarIcon(_passwordVisible ? 'eye_closed' : 'eye'),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
-              FilledButton(
-                onPressed:
-                    _busy ||
-                        _email.text.trim().isEmpty ||
-                        _password.text.isEmpty
-                    ? null
-                    : _signIn,
-                child: _buttonContent(copy.get('mozillaVpnSignIn')),
-              ),
-            ],
           ],
           if (_message != null) ...[
             const SizedBox(height: 10),

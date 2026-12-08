@@ -260,8 +260,20 @@ private class MozillaApiRelayInterceptor(
 const val MOZILLA_VPN_USER_AGENT =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:158.0) Gecko/20100101 Firefox/158.0"
 
+@Volatile
+var mozillaVpnUserAgentProvider: (() -> String)? = null
+
+@Volatile
+var firefoxBrowserUserAgentProvider: (() -> String)? = null
+
+fun currentMozillaVpnUserAgent(): String =
+    mozillaVpnUserAgentProvider?.invoke()?.takeIf(String::isNotBlank) ?: MOZILLA_VPN_USER_AGENT
+
+fun currentFirefoxBrowserUserAgent(): String =
+    firefoxBrowserUserAgentProvider?.invoke()?.takeIf(String::isNotBlank) ?: MOZILLA_VPN_USER_AGENT
+
 fun Request.Builder.applyMozillaVpnHeaders(): Request.Builder {
-    header("User-Agent", MOZILLA_VPN_USER_AGENT)
+    header("User-Agent", currentMozillaVpnUserAgent())
     header("Accept", "application/json")
     header("Accept-Encoding", "identity")
     return this
@@ -291,6 +303,8 @@ class SimpleCookieJar : CookieJar {
             }
         }
         return result
+            .sortedWith(compareByDescending<Cookie> { it.domain.length }.thenByDescending { it.path.length })
+            .distinctBy { it.name }
     }
 
     fun set(name: String, value: String, domain: String) {

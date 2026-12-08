@@ -8,6 +8,7 @@ import android.os.Looper
 import android.os.BatteryManager
 import android.os.PowerManager
 import android.net.VpnService
+import android.os.Build
 import com.soheil.ember.backup.EncryptedBackup
 import com.soheil.ember.data.AppLogger
 import com.soheil.ember.data.ControlPlaneHttp
@@ -15,6 +16,8 @@ import com.soheil.ember.data.ControlPlaneRelay
 import com.soheil.ember.data.ControlPlaneRelayConfig
 import com.soheil.ember.data.FirefoxRelaySettings
 import com.soheil.ember.data.FirefoxRelayStore
+import com.soheil.ember.data.firefoxBrowserUserAgentProvider
+import com.soheil.ember.data.mozillaVpnUserAgentProvider
 import com.soheil.ember.data.model.ConnectionState
 import com.soheil.ember.ui.Strings
 import com.soheil.ember.ui.stringsFor
@@ -95,6 +98,15 @@ class AndroidEngine(private val context: Context) {
     private var firefoxRelayConfig: ControlPlaneRelayConfig? = firefoxRelayStore.activeConfigOrNull()
 
     init {
+        val androidRelease =
+            Build.VERSION.RELEASE?.trim()?.takeIf(String::isNotEmpty) ?: Build.VERSION.SDK_INT.toString()
+        mozillaVpnUserAgentProvider = {
+            "MozillaVPN/2.24.0 (sys:android " + androidRelease + ")"
+        }
+        firefoxBrowserUserAgentProvider = {
+            "Mozilla/5.0 (Android " + androidRelease +
+                "; Mobile; rv:159.0) Gecko/159.0 Firefox/159.0"
+        }
         ControlPlaneHttp.relayConfigProvider = { firefoxRelayConfig }
     }
 

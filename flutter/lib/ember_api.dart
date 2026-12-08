@@ -574,15 +574,14 @@ class EmberApi {
       FirefoxVpnStatus.fromMap(
         await _methods.invokeMethod<Object?>('getFirefoxVpnState'),
       );
-  Future<bool> signInFirefoxVpn(String email, String password) async =>
-      (await _methods.invokeMapMethod<Object?, Object?>('signInFirefoxVpn', {
-            'email': email,
-            'password': password,
-          }))?['needsTwoFactor']
-          as bool? ??
-      false;
-  Future<bool> signInFirefoxVpnInBrowser() async =>
-      await _methods.invokeMethod<bool>('signInFirefoxVpnInBrowser') ?? false;
+  Future<Map<String, Object?>?> signInFirefoxVpn({
+    required String title,
+    required String cancelLabel,
+    required String errorLabel,
+  }) async => (await _methods.invokeMapMethod<Object?, Object?>(
+    'signInFirefoxVpn',
+    {'title': title, 'cancelLabel': cancelLabel, 'errorLabel': errorLabel},
+  ))?.map((key, value) => MapEntry(key.toString(), value));
   Future<bool> submitFirefoxCaptcha(String id, String answer) async =>
       await _methods.invokeMethod<bool>('submitFirefoxCaptcha', {
         'id': id,

@@ -177,14 +177,9 @@ class EmberStrings {
     'firefoxRelayGuide': 'Optional: deploy the Worker or PHP relay from Ember’s tools/firefox-relay folder on a host you trust. Use it only if Mozilla returns HTTP 451 or direct requests cannot connect.',
     'mozillaVpnTitle': 'Firefox VPN account',
     'mozillaVpnHelp': 'Unofficial Ember support for Mozilla’s account-based, device-wide VPN. It requires an account eligible for that service; the free VPN built into Firefox is browser-only and cannot provide a full-device tunnel. Mozilla controls account and regional availability.',
-    'mozillaVpnEmail': 'Mozilla account email',
-    'mozillaVpnPassword': 'Password',
     'mozillaVpnSignIn': 'Sign in',
-    'mozillaVpnSignInBrowser': 'Continue in browser',
-    'mozillaVpnSignInBrowserWaiting':
-        'Finish sign-in in your browser, then return to Ember.',
-    'mozillaVpnUsePasswordSignIn': 'Use email and password',
-    'mozillaVpnHidePasswordSignIn': 'Hide email and password',
+    'mozillaVpnSignInError':
+        'Could not load Mozilla sign-in. Check your connection and try again.',
     'mozillaCaptchaTitle': 'Mozilla security check',
     'mozillaCaptchaHelp':
         'Type the characters shown in this image to continue signing in.',
@@ -426,14 +421,9 @@ class EmberStrings {
     'firefoxRelayGuide': 'اختیاری: Worker یا PHP پوشهٔ tools/firefox-relay را روی میزبانی که به آن اعتماد دارید مستقر کنید. فقط وقتی پاسخ Mozilla خطای HTTP 451 است یا درخواست مستقیم وصل نمی‌شود از آن استفاده کنید.',
     'mozillaVpnTitle': 'حساب Firefox VPN',
     'mozillaVpnHelp': 'پشتیبانی غیررسمی Ember از VPN تمام‌دستگاهی مبتنی بر حساب Mozilla است و به حساب واجد شرایط این سرویس نیاز دارد؛ VPN رایگان داخلی Firefox فقط مرورگر را پوشش می‌دهد و نمی‌تواند تونل تمام‌دستگاهی بسازد. دسترسی حساب و منطقه را خود Mozilla تعیین می‌کند.',
-    'mozillaVpnEmail': 'ایمیل حساب Mozilla',
-    'mozillaVpnPassword': 'گذرواژه',
     'mozillaVpnSignIn': 'ورود',
-    'mozillaVpnSignInBrowser': 'ادامه در مرورگر',
-    'mozillaVpnSignInBrowserWaiting':
-        'ورود را در مرورگر کامل کنید و به Ember برگردید.',
-    'mozillaVpnUsePasswordSignIn': 'ورود با ایمیل و گذرواژه',
-    'mozillaVpnHidePasswordSignIn': 'پنهان‌کردن ایمیل و گذرواژه',
+    'mozillaVpnSignInError':
+        'صفحهٔ ورود Mozilla بارگیری نشد. اتصال را بررسی و دوباره تلاش کنید.',
     'mozillaCaptchaTitle': 'بررسی امنیتی Mozilla',
     'mozillaCaptchaHelp':
         'برای ادامهٔ ورود، نویسه‌های داخل تصویر را وارد کنید.',

@@ -1,7 +1,6 @@
 package com.soheil.ember
 
 import android.Manifest
-import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -24,6 +23,8 @@ import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import com.soheil.ember.data.AppLogger
+import com.soheil.ember.data.BrowserSignIn
+import com.soheil.ember.data.BrowserSignInRequest
 import com.soheil.ember.engine.AndroidEngine
 import com.soheil.ember.engine.VpnState
 import com.soheil.ember.ui.requestHomeScreenWidget
@@ -37,13 +38,11 @@ import java.io.ByteArrayOutputStream
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Proxy
+import java.net.ServerSocket
 import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.util.concurrent.CompletableFuture
-import java.util.concurrent.ExecutionException
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -72,6 +71,12 @@ class MainActivity : FlutterFragmentActivity() {
     private var releaseUpdateJob: Job? = null
     private var pendingFirefoxVpnStart = false
     private var pendingImport: MethodChannel.Result? = null
+    private data class PendingFirefoxSignIn(
+        val result: MethodChannel.Result,
+        val request: BrowserSignInRequest,
+        val callbackReservation: ServerSocket,
+    )
+    private var pendingFirefoxSignIn: PendingFirefoxSignIn? = null
     private data class PendingBackup(val password: String, val result: MethodChannel.Result)
     private var pendingBackup: PendingBackup? = null
     private val releaseUpdatePreferences by lazy { getSharedPreferences("release_updates", MODE_PRIVATE) }
@@ -95,6 +100,28 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    private val firefoxAccountSignIn = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { activityResult ->
+        val pending = pendingFirefoxSignIn.also { pendingFirefoxSignIn = null }
+            ?: return@registerForActivityResult
+        runCatching { pending.callbackReservation.close() }
+        if (activityResult.resultCode != RESULT_OK) {
+            pending.result.success(mapOf("cancelled" to true))
+            return@registerForActivityResult
+        }
+        val callbackUrl = activityResult.data?.getStringExtra(FirefoxAccountSignInActivity.EXTRA_CALLBACK_URL)
+        val authorization = runCatching {
+            require(!callbackUrl.isNullOrBlank()) { "Firefox did not return a sign-in response." }
+            BrowserSignIn.parseAuthorizationCallback(callbackUrl, pending.request)
+        }.getOrElse { failure ->
+            pending.result.error("firefox_signin", failure.message ?: "Firefox sign-in could not be verified.", null)
+            return@registerForActivityResult
+        }
+        runWork(pending.result, {
+            engine.firefoxVpn.signIn(authorization)
+            false
+        }) { needsTwoFactor -> mapOf("needsTwoFactor" to needsTwoFactor, "cancelled" to false) }
+    }
 
     private val pickFile = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         val reply = pendingImport.also { pendingImport = null } ?: return@registerForActivityResult
@@ -561,16 +588,8 @@ class MainActivity : FlutterFragmentActivity() {
                 )
             }
             "signInFirefoxVpn" -> {
-                val email = call.requiredString("email", result) ?: return
-                val password = call.requiredString("password", result) ?: return
-                runWork(result, { engine.firefoxVpn.signIn(email, password) }) { needsTwoFactor ->
-                    mapOf("needsTwoFactor" to needsTwoFactor)
-                }
+                beginFirefoxSignIn(call, result)
             }
-            "signInFirefoxVpnInBrowser" -> runWork(result, {
-                engine.firefoxVpn.signInInBrowser(::openFirefoxVpnAuthBrowser)
-                true
-            }) { it }
             "submitFirefoxCaptcha" -> {
                 val id = call.requiredString("id", result) ?: return
                 val answer = call.requiredString("answer", result) ?: return
@@ -676,6 +695,39 @@ class MainActivity : FlutterFragmentActivity() {
                 onSuccess = { value -> result.success(encode(value)) },
                 onFailure = { failure -> result.error("operation_failed", failure.message ?: "The operation could not be completed.", null) },
             )
+        }
+    }
+
+    private fun beginFirefoxSignIn(call: MethodCall, result: MethodChannel.Result) {
+        if (pendingFirefoxSignIn != null) {
+            result.error("firefox_signin_busy", "A Firefox sign-in is already open.", null)
+            return
+        }
+        val reservation = runCatching {
+            ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))
+        }.getOrElse { failure ->
+            result.error("firefox_signin", failure.message ?: "Could not prepare Firefox sign-in.", null)
+            return
+        }
+        val request = runCatching {
+            BrowserSignIn.createAuthorizationRequest("http://127.0.0.1:${reservation.localPort}/callback")
+        }.getOrElse { failure ->
+            reservation.close()
+            result.error("firefox_signin", failure.message ?: "Could not prepare Firefox sign-in.", null)
+            return
+        }
+        pendingFirefoxSignIn = PendingFirefoxSignIn(result, request, reservation)
+        val intent = Intent(this, FirefoxAccountSignInActivity::class.java).apply {
+            putExtra(FirefoxAccountSignInActivity.EXTRA_START_URL, request.authorizationUrl)
+            putExtra(FirefoxAccountSignInActivity.EXTRA_REDIRECT_URI, request.redirectUri)
+            putExtra(FirefoxAccountSignInActivity.EXTRA_TITLE, call.argument<String>("title").orEmpty())
+            putExtra(FirefoxAccountSignInActivity.EXTRA_CANCEL_LABEL, call.argument<String>("cancelLabel").orEmpty())
+            putExtra(FirefoxAccountSignInActivity.EXTRA_ERROR_LABEL, call.argument<String>("errorLabel").orEmpty())
+        }
+        runCatching { firefoxAccountSignIn.launch(intent) }.onFailure { failure ->
+            pendingFirefoxSignIn = null
+            runCatching { reservation.close() }
+            result.error("firefox_signin", failure.message ?: "Could not open sign-in inside Ember.", null)
         }
     }
 
@@ -870,28 +922,6 @@ class MainActivity : FlutterFragmentActivity() {
 
     private fun openUrl(url: String) {
         runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-    }
-
-    private fun openFirefoxVpnAuthBrowser(url: String) {
-        val launched = CompletableFuture<Unit>()
-        runOnUiThread {
-            runCatching {
-                try {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                } catch (failure: ActivityNotFoundException) {
-                    throw IllegalStateException(
-                        "Install a browser to sign in to your Mozilla account.",
-                        failure,
-                    )
-                }
-            }.onSuccess { launched.complete(Unit) }
-                .onFailure { launched.completeExceptionally(it) }
-        }
-        try {
-            launched.get(10, TimeUnit.SECONDS)
-        } catch (failure: ExecutionException) {
-            throw (failure.cause ?: failure)
-        }
     }
 
     private fun openFirefox(): Boolean {
