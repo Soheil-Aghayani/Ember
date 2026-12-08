@@ -46,6 +46,7 @@ class EmberVpnApp : Application() {
 
     companion object {
         const val VPN_NOTIFICATION_CHANNEL_ID = "ember_status"
+        const val UI_PREFERENCES_NAME = "ember_ui"
     }
 }
 

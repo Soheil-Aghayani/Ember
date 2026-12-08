@@ -29,6 +29,7 @@ import com.soheil.ember.engine.AndroidEngine
 import com.soheil.ember.engine.VpnState
 import com.soheil.ember.ui.requestHomeScreenWidget
 import com.soheil.ember.ui.requestQuickSettingsTile
+import com.soheil.ember.widget.ConnectWidget
 import com.soheil.ember.vpn.XrayVpnService
 import ember.subs.AUTO_NODE
 import ember.subs.ProxyNode
@@ -80,7 +81,7 @@ class MainActivity : FlutterFragmentActivity() {
     private data class PendingBackup(val password: String, val result: MethodChannel.Result)
     private var pendingBackup: PendingBackup? = null
     private val releaseUpdatePreferences by lazy { getSharedPreferences("release_updates", MODE_PRIVATE) }
-    private val uiPreferences by lazy { getSharedPreferences("ember_ui", MODE_PRIVATE) }
+    private val uiPreferences by lazy { getSharedPreferences(EmberVpnApp.UI_PREFERENCES_NAME, MODE_PRIVATE) }
 
     override fun onStart() {
         super.onStart()
@@ -355,6 +356,7 @@ class MainActivity : FlutterFragmentActivity() {
                 if (appearance !in setOf("system", "strawberry", "dark_choco", "mint", "kitkat")) result.error("invalid_appearance", "Choose a supported appearance.", null)
                 else {
                     uiPreferences.edit().putString("appearance", appearance).apply()
+                    ConnectWidget.refresh(this)
                     result.success(null)
                 }
             }

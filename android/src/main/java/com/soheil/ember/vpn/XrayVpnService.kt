@@ -44,6 +44,7 @@ private const val TAG = "XrayVpnService"
 private const val NOTIFICATION_ID = 7
 private const val TCP_BUFFER_BYTES = 524_288
 private const val CHECK_EVERY_SECONDS = 15
+private const val WIDGET_REFRESH_INTERVAL_SECONDS = 6
 private const val FAILURES_BEFORE_SWITCH = 3
 private const val MAX_FAILOVERS = 3
 private const val FIREFOX_SOCKS_PORT = SOCKS_PORT + 1
@@ -136,7 +137,7 @@ class XrayVpnService : VpnService() {
                         startForegroundNow("${words.connected} · ${node.title}")
                     }
                     sinceWidgetRefresh += 2
-                    if (sinceWidgetRefresh >= 30) {
+                    if (sinceWidgetRefresh >= WIDGET_REFRESH_INTERVAL_SECONDS) {
                         sinceWidgetRefresh = 0
                         ConnectWidget.refresh(this@XrayVpnService)
                     }
@@ -253,7 +254,7 @@ class XrayVpnService : VpnService() {
                         startForegroundNow("${words.connected} · ${node.title}")
                     }
                     elapsedSinceWidgetRefresh += 2
-                    if (elapsedSinceWidgetRefresh >= 30) {
+                    if (elapsedSinceWidgetRefresh >= WIDGET_REFRESH_INTERVAL_SECONDS) {
                         elapsedSinceWidgetRefresh = 0
                         ConnectWidget.refresh(this@XrayVpnService)
                     }

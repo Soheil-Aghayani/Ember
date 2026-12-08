@@ -6,6 +6,8 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Color
 import android.net.VpnService
 import android.os.Bundle
 import android.widget.RemoteViews
@@ -44,6 +46,7 @@ class ConnectWidget : AppWidgetProvider() {
 
             val engine = (context.applicationContext as EmberVpnApp).engine
             val words = engine.strings
+            val theme = widgetTheme(context)
             val phase = VpnState.phase.value
             val connected = phase == ConnectionState.CONNECTED
             val status = when (phase) {
@@ -81,6 +84,11 @@ class ConnectWidget : AppWidgetProvider() {
                     else -> R.layout.widget_connect
                 }
                 val views = RemoteViews(context.packageName, layout)
+                views.setInt(R.id.widget_root, "setBackgroundResource", theme.background)
+                views.setInt(R.id.widget_power, "setBackgroundResource", theme.powerBackground)
+                views.setTextColor(R.id.widget_status, theme.primaryText)
+                views.setTextColor(R.id.widget_server, theme.secondaryText)
+                views.setTextColor(R.id.widget_usage, theme.secondaryText)
                 views.setTextViewText(R.id.widget_status, status)
                 views.setTextViewText(R.id.widget_server, server)
                 views.setTextViewText(
@@ -105,6 +113,51 @@ class ConnectWidget : AppWidgetProvider() {
         private const val EXPANDED_MIN_WIDTH_DP = 160
         private const val EXPANDED_MIN_HEIGHT_DP = 130
         private const val WIDE_MIN_WIDTH_DP = 210
+
+        private data class WidgetTheme(
+            val background: Int,
+            val powerBackground: Int,
+            val primaryText: Int,
+            val secondaryText: Int,
+        )
+
+        private fun widgetTheme(context: Context): WidgetTheme {
+            val appearance = context.getSharedPreferences(EmberVpnApp.UI_PREFERENCES_NAME, Context.MODE_PRIVATE)
+                .getString("appearance", "mint")
+            val effectiveAppearance = when (appearance) {
+                "system" -> if (
+                    (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+                ) "dark_choco" else "strawberry"
+                "dark" -> "dark_choco"
+                else -> appearance
+            }
+            return when (effectiveAppearance) {
+                "dark_choco" -> WidgetTheme(
+                    R.drawable.widget_bg,
+                    R.drawable.widget_power_bg,
+                    Color.WHITE,
+                    Color.rgb(205, 197, 186),
+                )
+                "kitkat" -> WidgetTheme(
+                    R.drawable.widget_bg_kitkat,
+                    R.drawable.widget_power_bg_kitkat,
+                    Color.rgb(53, 28, 27),
+                    Color.rgb(104, 80, 74),
+                )
+                "strawberry" -> WidgetTheme(
+                    R.drawable.widget_bg_strawberry,
+                    R.drawable.widget_power_bg_strawberry,
+                    Color.rgb(31, 27, 22),
+                    Color.rgb(83, 76, 68),
+                )
+                else -> WidgetTheme(
+                    R.drawable.widget_bg_mint,
+                    R.drawable.widget_power_bg_mint,
+                    Color.rgb(26, 48, 40),
+                    Color.rgb(67, 94, 82),
+                )
+            }
+        }
 
         private fun formatBytes(bytes: Long): String {
             val units = arrayOf("B", "KB", "MB", "GB", "TB")
