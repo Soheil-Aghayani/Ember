@@ -20,11 +20,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   bool _diagnosticsRunning = false;
   int _firefoxRelayRevision = 0;
-  final _appearanceKey = GlobalKey();
-  final _appsKey = GlobalKey();
-  final _profilesKey = GlobalKey();
-  final _firefoxKey = GlobalKey();
-  final _toolsKey = GlobalKey();
+  String? _category;
 
   @override
   Widget build(BuildContext context) {
@@ -40,277 +36,276 @@ class _SettingsScreenState extends State<SettingsScreen> {
       'only': copy.get('appsOnlyHelp'),
     };
 
+    final categories = {
+      'appearance': 'sun_2',
+      'settingsConnection': 'power',
+      'apps': 'server_2',
+      'settingsData': 'file_text',
+      'firefoxVpnTitle': 'global',
+      'settingsTools': 'settings',
+    };
+    final category = _category;
     return ListView(
-      key: const PageStorageKey('settings'),
-      padding: const EdgeInsets.fromLTRB(4, 4, 4, 24),
+      key: PageStorageKey('settings-${category ?? 'menu'}'),
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
       children: [
-        EmberPageHeader(copy.get('settings')),
-        const SizedBox(height: 8),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              _settingsShortcut(
-                context,
-                copy.get('appearance'),
-                'sun_2',
-                _appearanceKey,
+        if (category == null) ...[
+          EmberPageHeader(copy.get('settings')),
+          const SizedBox(height: 8),
+          for (final entry in categories.entries) ...[
+            _categoryTile(context, copy.get(entry.key), entry.value, entry.key),
+            const SizedBox(height: 8),
+          ],
+        ] else ...[
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              onPressed: () => setState(() => _category = null),
+              icon: SolarIcon(
+                Directionality.of(context) == TextDirection.rtl
+                    ? 'alt_arrow_right'
+                    : 'alt_arrow_left',
               ),
-              _settingsShortcut(
-                context,
-                copy.get('apps'),
-                'server_2',
-                _appsKey,
-              ),
-              _settingsShortcut(
-                context,
-                copy.get('profiles'),
-                'file_text',
-                _profilesKey,
-              ),
-              _settingsShortcut(
-                context,
-                copy.get('firefoxVpnTitle'),
-                'global',
-                _firefoxKey,
-              ),
-              _settingsShortcut(
-                context,
-                copy.get('diagnosticsTitle'),
-                'settings',
-                _toolsKey,
-              ),
-            ],
+              label: Text(copy.get('settings')),
+            ),
           ),
-        ),
-        const SizedBox(height: 8),
-        _sectionTitle(context, copy.get('settingsLanguage')),
-        EmberCard(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: _languageOptions(context),
-        ),
-        const SizedBox(height: 14),
-        _sectionTitle(
-          context,
-          copy.get('appearance'),
-          help: copy.get('appearanceHelp'),
-          key: _appearanceKey,
-        ),
-        EmberCard(
-          padding: EdgeInsets.zero,
-          child: PopupMenuButton<String>(
-            tooltip: copy.get('appearance'),
-            onSelected: ui.onAppearanceChanged,
-            itemBuilder: (context) => [
-              for (final appearance in EmberUi.appearanceOptions)
-                PopupMenuItem(
-                  value: appearance,
-                  child: Row(
-                    children: [
-                      Expanded(child: Text(copy.appearanceLabel(appearance))),
-                      if (appearance == ui.appearance) ...[
-                        const SizedBox(width: 10),
-                        SolarIcon(
-                          'check_circle',
-                          size: 19,
-                          color: Theme.of(context).colorScheme.primary,
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-            ],
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+          EmberPageHeader(copy.get(category)),
+          const SizedBox(height: 8),
+        ],
+        if (category == 'appearance') ...[
+          _sectionTitle(context, copy.get('settingsLanguage')),
+          EmberCard(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: _languageOptions(context),
+          ),
+          const SizedBox(height: 14),
+          _sectionTitle(
+            context,
+            copy.get('appearance'),
+            help: copy.get('appearanceHelp'),
+          ),
+          EmberCard(
+            padding: EdgeInsets.zero,
+            child: PopupMenuButton<String>(
+              tooltip: copy.get('appearance'),
+              onSelected: ui.onAppearanceChanged,
+              itemBuilder: (context) => [
+                for (final appearance in EmberUi.appearanceOptions)
+                  PopupMenuItem(
+                    value: appearance,
+                    child: Row(
                       children: [
-                        Text(
-                          copy.appearanceLabel(ui.appearance),
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
+                        Expanded(child: Text(copy.appearanceLabel(appearance))),
+                        if (appearance == ui.appearance) ...[
+                          const SizedBox(width: 10),
+                          SolarIcon(
+                            'check_circle',
+                            size: 19,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                        ],
                       ],
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  SolarIcon(
-                    'alt_arrow_down',
-                    size: 21,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ],
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 13,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            copy.appearanceLabel(ui.appearance),
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    SolarIcon(
+                      'alt_arrow_down',
+                      size: 21,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+        ],
+        if (category == 'settingsConnection') ...[
+          EmberCard(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: state.autoFailover,
+              onChanged: (enabled) =>
+                  ui.run(() => ui.api.setAutoFailover(enabled)),
+              title: Row(
+                children: [
+                  Expanded(child: Text(copy.get('autoSwitch'))),
+                  _helpButton(
+                    copy.get('autoSwitch'),
+                    copy.get('autoSwitchHelp'),
                   ),
                 ],
               ),
             ),
           ),
-        ),
-        const SizedBox(height: 14),
-        EmberCard(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            value: state.autoFailover,
-            onChanged: (enabled) =>
-                ui.run(() => ui.api.setAutoFailover(enabled)),
-            title: Row(
-              children: [
-                Expanded(child: Text(copy.get('autoSwitch'))),
-                _helpButton(copy.get('autoSwitch'), copy.get('autoSwitchHelp')),
-              ],
-            ),
+          const SizedBox(height: 8),
+          EmberActionTile(
+            icon: 'refresh',
+            title: copy.get('autoReconnectTitle'),
+            helpText: copy.get('autoReconnectHelp'),
+            helpTooltip: copy.get('moreInfo'),
+            helpConfirmLabel: copy.get('gotIt'),
+            onPressed: () => ui.run(() => ui.api.openAlwaysOnSettings()),
           ),
-        ),
-        const SizedBox(height: 8),
-        EmberActionTile(
-          icon: 'refresh',
-          title: copy.get('autoReconnectTitle'),
-          helpText: copy.get('autoReconnectHelp'),
-          helpTooltip: copy.get('moreInfo'),
-          helpConfirmLabel: copy.get('gotIt'),
-          onPressed: () => ui.run(() => ui.api.openAlwaysOnSettings()),
-        ),
-        const SizedBox(height: 14),
-        _sectionTitle(
-          context,
-          copy.get('apps'),
-          help: copy.get('appsApply'),
-          key: _appsKey,
-        ),
-        EmberCard(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: RadioGroup<String>(
-            groupValue: state.appMode,
-            onChanged: (value) {
-              if (value != null) ui.run(() => ui.api.setAppMode(value));
-            },
-            child: Column(
-              children: [
-                for (final mode in ['off', 'skip', 'only'])
-                  RadioListTile<String>(
-                    value: mode,
-                    title: Text(labels[mode]!),
-                    secondary: descriptions[mode] == null
-                        ? null
-                        : _helpButton(labels[mode]!, descriptions[mode]!),
-                    controlAffinity: ListTileControlAffinity.leading,
-                  ),
-              ],
-            ),
-          ),
-        ),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                copy.get('appsInList'),
-                style: Theme.of(context).textTheme.titleMedium,
+          const SizedBox(height: 14),
+        ],
+        if (category == 'apps') ...[
+          _sectionTitle(context, copy.get('apps'), help: copy.get('appsApply')),
+          EmberCard(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: RadioGroup<String>(
+              groupValue: state.appMode,
+              onChanged: (value) {
+                if (value != null) ui.run(() => ui.api.setAppMode(value));
+              },
+              child: Column(
+                children: [
+                  for (final mode in ['off', 'skip', 'only'])
+                    RadioListTile<String>(
+                      value: mode,
+                      title: Text(labels[mode]!),
+                      secondary: descriptions[mode] == null
+                          ? null
+                          : _helpButton(labels[mode]!, descriptions[mode]!),
+                      controlAffinity: ListTileControlAffinity.leading,
+                    ),
+                ],
               ),
             ),
-            IconButton.filledTonal(
-              tooltip: copy.get('addApp'),
-              onPressed: () => _showAppPicker(context),
-              icon: const SolarIcon('add_circle'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        EmberCard(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: state.appPackages.isEmpty
-              ? Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Text(
-                    copy.get('noApps'),
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                )
-              : Column(
-                  children: [
-                    for (final packageName
-                        in (state.appPackages.toList()..sort()))
-                      ListTile(
-                        title: Text(packageName),
-                        trailing: IconButton(
-                          tooltip: copy.get('remove'),
-                          onPressed: () => ui.run(
-                            () => ui.api.setAppPackages(
-                              state.appPackages.difference({packageName}),
-                            ),
-                          ),
-                          icon: const SolarIcon('trash_bin_trash'),
-                        ),
-                      ),
-                  ],
+          ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  copy.get('appsInList'),
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
-        ),
-        const SizedBox(height: 14),
-        _sectionTitle(
-          context,
-          copy.get('profiles'),
-          help: copy.get('profilesHelp'),
-          key: _profilesKey,
-        ),
-        _ProfilesSection(ui: ui),
-        const SizedBox(height: 14),
-        _sectionTitle(
-          context,
-          copy.get('backupTitle'),
-          help: copy.get('backupHelp'),
-        ),
-        _BackupSection(ui: ui),
-        const SizedBox(height: 14),
-        _sectionTitle(
-          context,
-          copy.get('firefoxRelayTitle'),
-          help:
-              '${copy.get('firefoxRelayHelp')}\n\n${copy.get('firefoxRelayGuide')}',
-          key: _firefoxKey,
-        ),
-        _FirefoxRelaySection(
-          ui: ui,
-          onChanged: () => setState(() => _firefoxRelayRevision++),
-        ),
-        const SizedBox(height: 14),
-        _FirefoxAccountSection(key: ValueKey(_firefoxRelayRevision), ui: ui),
-        const SizedBox(height: 14),
-        if (state.isTv) _tvVpnCard(context) else _firefoxVpnCard(context),
-        const SizedBox(height: 14),
-        if (!state.isTv) ...[
-          EmberActionTile(
-            icon: 'power',
-            title: copy.get('addTileTitle'),
-            helpText: copy.get('addTileHelp'),
-            helpTooltip: copy.get('moreInfo'),
-            helpConfirmLabel: copy.get('gotIt'),
-            onPressed: _requestTile,
+              ),
+              IconButton.filledTonal(
+                tooltip: copy.get('addApp'),
+                onPressed: () => _showAppPicker(context),
+                icon: const SolarIcon('add_circle'),
+              ),
+            ],
           ),
-          const SizedBox(height: 8),
-          EmberActionTile(
-            icon: 'global',
-            title: copy.get('addWidgetTitle'),
-            helpText: copy.get('addWidgetHelp'),
-            helpTooltip: copy.get('moreInfo'),
-            helpConfirmLabel: copy.get('gotIt'),
-            onPressed: _requestWidget,
+          const SizedBox(height: 6),
+          EmberCard(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: state.appPackages.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text(
+                      copy.get('noApps'),
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  )
+                : Column(
+                    children: [
+                      for (final packageName
+                          in (state.appPackages.toList()..sort()))
+                        ListTile(
+                          title: Text(packageName),
+                          trailing: IconButton(
+                            tooltip: copy.get('remove'),
+                            onPressed: () => ui.run(
+                              () => ui.api.setAppPackages(
+                                state.appPackages.difference({packageName}),
+                              ),
+                            ),
+                            icon: const SolarIcon('trash_bin_trash'),
+                          ),
+                        ),
+                    ],
+                  ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 14),
         ],
-        EmberActionTile(
-          icon: 'settings',
-          title: copy.get('keepBgTitle'),
-          helpText: copy.get('keepBgHelp'),
-          helpTooltip: copy.get('moreInfo'),
-          helpConfirmLabel: copy.get('gotIt'),
-          onPressed: () => ui.run(() => ui.api.openBatterySettings()),
-        ),
-        const SizedBox(height: 8),
-        KeyedSubtree(
-          key: _toolsKey,
-          child: EmberActionTile(
+        if (category == 'settingsData') ...[
+          _sectionTitle(
+            context,
+            copy.get('profiles'),
+            help: copy.get('profilesHelp'),
+          ),
+          _ProfilesSection(ui: ui),
+          const SizedBox(height: 14),
+          _sectionTitle(
+            context,
+            copy.get('backupTitle'),
+            help: copy.get('backupHelp'),
+          ),
+          _BackupSection(ui: ui),
+          const SizedBox(height: 14),
+        ],
+        if (category == 'firefoxVpnTitle') ...[
+          _sectionTitle(
+            context,
+            copy.get('firefoxRelayTitle'),
+            help:
+                '${copy.get('firefoxRelayHelp')}\n\n${copy.get('firefoxRelayGuide')}',
+          ),
+          _FirefoxRelaySection(
+            ui: ui,
+            onChanged: () => setState(() => _firefoxRelayRevision++),
+          ),
+          const SizedBox(height: 14),
+          _FirefoxAccountSection(key: ValueKey(_firefoxRelayRevision), ui: ui),
+          const SizedBox(height: 14),
+          if (state.isTv) _tvVpnCard(context) else _firefoxVpnCard(context),
+          const SizedBox(height: 14),
+        ],
+        if (category == 'settingsTools') ...[
+          if (!state.isTv) ...[
+            EmberActionTile(
+              icon: 'power',
+              title: copy.get('addTileTitle'),
+              helpText: copy.get('addTileHelp'),
+              helpTooltip: copy.get('moreInfo'),
+              helpConfirmLabel: copy.get('gotIt'),
+              onPressed: _requestTile,
+            ),
+            const SizedBox(height: 8),
+            EmberActionTile(
+              icon: 'global',
+              title: copy.get('addWidgetTitle'),
+              helpText: copy.get('addWidgetHelp'),
+              helpTooltip: copy.get('moreInfo'),
+              helpConfirmLabel: copy.get('gotIt'),
+              onPressed: _requestWidget,
+            ),
+            const SizedBox(height: 8),
+          ],
+          EmberActionTile(
+            icon: 'settings',
+            title: copy.get('keepBgTitle'),
+            helpText: copy.get('keepBgHelp'),
+            helpTooltip: copy.get('moreInfo'),
+            helpConfirmLabel: copy.get('gotIt'),
+            onPressed: () => ui.run(() => ui.api.openBatterySettings()),
+          ),
+          const SizedBox(height: 8),
+          EmberActionTile(
             icon: 'info_circle',
             title: copy.get('diagnosticsTitle'),
             subtitle: _diagnosticsRunning
@@ -322,7 +317,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             loading: _diagnosticsRunning,
             onPressed: () => _runDiagnostics(context),
           ),
-        ),
+        ],
       ],
     );
   }
@@ -436,33 +431,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
     confirmLabel: ui.strings.get('gotIt'),
   );
 
-  Widget _settingsShortcut(
+  Widget _categoryTile(
     BuildContext context,
     String label,
     String icon,
-    GlobalKey target,
-  ) => Padding(
-    padding: const EdgeInsets.only(right: 8),
-    child: ActionChip(
-      avatar: SolarIcon(
-        icon,
-        size: 18,
-        color: Theme.of(context).colorScheme.primary,
+    String category,
+  ) {
+    final colors = Theme.of(context).colorScheme;
+    return EmberCard(
+      padding: EdgeInsets.zero,
+      child: ListTile(
+        leading: DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.primary.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: EmberNavigationIcon(
+              name: icon,
+              appearance: ui.appearance,
+              color: colors.primary,
+              kitKatSize: 22,
+            ),
+          ),
+        ),
+        title: Text(label),
+        trailing: SolarIcon(
+          Directionality.of(context) == TextDirection.rtl
+              ? 'alt_arrow_left'
+              : 'alt_arrow_right',
+        ),
+        onTap: () => setState(() => _category = category),
       ),
-      label: Text(label),
-      onPressed: () {
-        final targetContext = target.currentContext;
-        if (targetContext != null) {
-          Scrollable.ensureVisible(
-            targetContext,
-            duration: const Duration(milliseconds: 320),
-            curve: Curves.easeOutCubic,
-            alignment: 0.08,
-          );
-        }
-      },
-    ),
-  );
+    );
+  }
 
   Widget _sectionTitle(
     BuildContext context,
