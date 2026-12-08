@@ -218,6 +218,7 @@ class _EmberAppState extends State<EmberApp> {
                         TextField(
                           controller: answer,
                           autofocus: true,
+                          textCapitalization: TextCapitalization.none,
                           autocorrect: false,
                           enableSuggestions: false,
                           maxLength: 64,
