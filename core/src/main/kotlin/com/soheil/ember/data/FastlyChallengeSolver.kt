@@ -18,9 +18,6 @@ private const val SOLVE_TIMEOUT_SECONDS = 60L
 
 private const val MAX_POST_BACK_ROUNDS = 8
 
-private const val SOLVER_USER_AGENT =
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
-
 private const val POW_ALPHABET = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 
 private const val HTML_ACCEPT =
@@ -80,7 +77,7 @@ class FastlyChallengeSolver(
         accept: String = HTML_ACCEPT,
     ): String {
         val request = Request.Builder().url(url)
-            .header("User-Agent", SOLVER_USER_AGENT)
+            .header("User-Agent", MOZILLA_VPN_USER_AGENT)
             .header("Accept", accept)
             .build()
         client.newCall(request).execute().use { response ->
@@ -114,7 +111,7 @@ class FastlyChallengeSolver(
             .url(patUrl)
             .header("Accept", "text/plain")
             .header("Content-Type", "application/json")
-            .header("User-Agent", SOLVER_USER_AGENT)
+            .header("User-Agent", MOZILLA_VPN_USER_AGENT)
             .header("Origin", baseOrigin(prefixUrl))
             .post(ByteArray(0).toRequestBody(null))
             .build()
@@ -231,7 +228,7 @@ class FastlyChallengeSolver(
                 .url("$prefixUrl/fst-post-back")
                 .header("Content-Type", "application/json")
                 .header("Accept", "application/json")
-                .header("User-Agent", SOLVER_USER_AGENT)
+                .header("User-Agent", MOZILLA_VPN_USER_AGENT)
                 .header("Origin", baseOrigin(prefixUrl))
                 .post(postBody)
                 .build()
