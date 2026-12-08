@@ -148,7 +148,8 @@ class _EmberAppState extends State<EmberApp> {
 
   Future<void> _showFirefoxCaptcha(EmberCaptchaPrompt prompt) async {
     final navigator = _navigatorKey.currentState;
-    if (!mounted || navigator == null) {
+    final dialogContext = navigator?.overlay?.context;
+    if (!mounted || dialogContext == null) {
       await _api.cancelFirefoxCaptcha(prompt.id);
       return;
     }
@@ -172,7 +173,7 @@ class _EmberAppState extends State<EmberApp> {
     final answer = TextEditingController();
     try {
       final value = await showDialog<String>(
-        context: navigator.context,
+        context: dialogContext,
         barrierDismissible: false,
         builder: (dialogContext) {
           var canPop = false;
