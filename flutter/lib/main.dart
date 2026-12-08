@@ -237,18 +237,16 @@ class _EmberAppState extends State<EmberApp> {
                     ),
                   ),
                   actions: [
-                    TextButton.icon(
+                    TextButton(
                       onPressed: () => finish(null),
-                      icon: const SolarIcon('close'),
-                      label: Text(strings.get('cancel')),
+                      child: Text(strings.get('cancel')),
                     ),
-                    FilledButton.icon(
+                    FilledButton(
                       onPressed: () {
                         final value = answer.text.trim();
                         if (value.isNotEmpty) finish(value);
                       },
-                      icon: const SolarIcon('check_circle'),
-                      label: Text(strings.get('mozillaCaptchaSubmit')),
+                      child: Text(strings.get('mozillaCaptchaSubmit')),
                     ),
                   ],
                 ),

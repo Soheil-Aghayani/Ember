@@ -180,6 +180,11 @@ class EmberStrings {
     'mozillaVpnEmail': 'Mozilla account email',
     'mozillaVpnPassword': 'Password',
     'mozillaVpnSignIn': 'Sign in',
+    'mozillaVpnSignInBrowser': 'Continue in browser',
+    'mozillaVpnSignInBrowserWaiting':
+        'Finish sign-in in your browser, then return to Ember.',
+    'mozillaVpnUsePasswordSignIn': 'Use email and password',
+    'mozillaVpnHidePasswordSignIn': 'Hide email and password',
     'mozillaCaptchaTitle': 'Mozilla security check',
     'mozillaCaptchaHelp':
         'Type the characters shown in this image to continue signing in.',
@@ -424,6 +429,11 @@ class EmberStrings {
     'mozillaVpnEmail': 'ایمیل حساب Mozilla',
     'mozillaVpnPassword': 'گذرواژه',
     'mozillaVpnSignIn': 'ورود',
+    'mozillaVpnSignInBrowser': 'ادامه در مرورگر',
+    'mozillaVpnSignInBrowserWaiting':
+        'ورود را در مرورگر کامل کنید و به Ember برگردید.',
+    'mozillaVpnUsePasswordSignIn': 'ورود با ایمیل و گذرواژه',
+    'mozillaVpnHidePasswordSignIn': 'پنهان‌کردن ایمیل و گذرواژه',
     'mozillaCaptchaTitle': 'بررسی امنیتی Mozilla',
     'mozillaCaptchaHelp':
         'برای ادامهٔ ورود، نویسه‌های داخل تصویر را وارد کنید.',

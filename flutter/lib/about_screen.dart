@@ -108,7 +108,7 @@ class AboutScreen extends StatelessWidget {
           ),
         ),
         actions: [
-          TextButton.icon(
+          TextButton(
             onPressed: () async {
               final text = await ui.run(() => ui.api.getLogs());
               if (text != null) {
@@ -116,13 +116,11 @@ class AboutScreen extends StatelessWidget {
                 ui.tell(ui.strings.get('copied'));
               }
             },
-            icon: const SolarIcon('copy'),
-            label: Text(ui.strings.get('copy')),
+            child: Text(ui.strings.get('copy')),
           ),
-          TextButton.icon(
+          TextButton(
             onPressed: () => Navigator.pop(context),
-            icon: const SolarIcon('close'),
-            label: Text(ui.strings.get('close')),
+            child: Text(ui.strings.get('close')),
           ),
         ],
       ),

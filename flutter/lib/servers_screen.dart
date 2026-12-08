@@ -76,10 +76,9 @@ class ServersScreen extends StatelessWidget {
                   children: [
                     Text(copy.get('emptyList')),
                     const SizedBox(height: 14),
-                    FilledButton.icon(
+                    FilledButton(
                       onPressed: () => _showAddDialog(context),
-                      icon: const SolarIcon('add_circle', color: Colors.white),
-                      label: Text(copy.get('addServers')),
+                      child: Text(copy.get('addServers')),
                     ),
                   ],
                 ),
@@ -297,17 +296,15 @@ class ServersScreen extends StatelessWidget {
             ),
           ),
           actions: [
-            TextButton.icon(
+            TextButton(
               onPressed: () => Navigator.pop(context, false),
-              icon: const SolarIcon('close'),
-              label: Text(ui.strings.get('cancel')),
+              child: Text(ui.strings.get('cancel')),
             ),
-            FilledButton.icon(
+            FilledButton(
               onPressed: textController.text.trim().isEmpty
                   ? null
                   : () => Navigator.pop(context, true),
-              icon: const SolarIcon('check_circle', color: Colors.white),
-              label: Text(ui.strings.get('add')),
+              child: Text(ui.strings.get('add')),
             ),
           ],
         ),
@@ -380,17 +377,15 @@ class ServersScreen extends StatelessWidget {
               ),
             ),
             actions: [
-              TextButton.icon(
+              TextButton(
                 onPressed: () => Navigator.pop(context),
-                icon: const SolarIcon('close'),
-                label: Text(ui.strings.get('cancel')),
+                child: Text(ui.strings.get('cancel')),
               ),
-              FilledButton.icon(
+              FilledButton(
                 onPressed: controller.text.trim().isEmpty
                     ? null
                     : () => Navigator.pop(context, controller.text.trim()),
-                icon: const SolarIcon('check_circle', color: Colors.white),
-                label: Text(ui.strings.get('check')),
+                child: Text(ui.strings.get('check')),
               ),
             ],
           ),
@@ -590,15 +585,13 @@ class _SubscriptionRow extends StatelessWidget {
           }),
         ),
         actions: [
-          TextButton.icon(
+          TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            icon: const SolarIcon('close'),
-            label: Text(ui.strings.get('cancel')),
+            child: Text(ui.strings.get('cancel')),
           ),
-          FilledButton.icon(
+          FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            icon: const SolarIcon('check_circle', color: Colors.white),
-            label: Text(ui.strings.get('refreshNow')),
+            child: Text(ui.strings.get('refreshNow')),
           ),
         ],
       ),
@@ -620,15 +613,13 @@ class _SubscriptionRow extends StatelessWidget {
         title: Text(ui.strings.get('remove')),
         content: Text(ui.strings.get('confirmRemove')),
         actions: [
-          TextButton.icon(
+          TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            icon: const SolarIcon('close'),
-            label: Text(ui.strings.get('cancel')),
+            child: Text(ui.strings.get('cancel')),
           ),
-          FilledButton.icon(
+          FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            icon: const SolarIcon('trash_bin_trash', color: Colors.white),
-            label: Text(ui.strings.get('remove')),
+            child: Text(ui.strings.get('remove')),
           ),
         ],
       ),
@@ -792,15 +783,13 @@ class _ServerRow extends StatelessWidget {
         title: Text(ui.strings.get('removeServer')),
         content: Text(ui.strings.get('confirmRemoveServer')),
         actions: [
-          TextButton.icon(
+          TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            icon: const SolarIcon('close'),
-            label: Text(ui.strings.get('cancel')),
+            child: Text(ui.strings.get('cancel')),
           ),
-          FilledButton.icon(
+          FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            icon: const SolarIcon('trash_bin_trash', color: Colors.white),
-            label: Text(ui.strings.get('removeServer')),
+            child: Text(ui.strings.get('removeServer')),
           ),
         ],
       ),
@@ -859,15 +848,13 @@ Future<void> _showQrDialog(
         ),
       ),
       actions: [
-        TextButton.icon(
+        TextButton(
           onPressed: () => ui.run(copy, success: ui.strings.get('copied')),
-          icon: const SolarIcon('copy'),
-          label: Text(copyLabel),
+          child: Text(copyLabel),
         ),
-        TextButton.icon(
+        TextButton(
           onPressed: () => Navigator.pop(context),
-          icon: const SolarIcon('close'),
-          label: Text(ui.strings.get('close')),
+          child: Text(ui.strings.get('close')),
         ),
       ],
     ),

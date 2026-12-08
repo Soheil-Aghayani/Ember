@@ -1,6 +1,7 @@
 package com.soheil.ember
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -40,6 +41,9 @@ import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -563,6 +567,10 @@ class MainActivity : FlutterFragmentActivity() {
                     mapOf("needsTwoFactor" to needsTwoFactor)
                 }
             }
+            "signInFirefoxVpnInBrowser" -> runWork(result, {
+                engine.firefoxVpn.signInInBrowser(::openFirefoxVpnAuthBrowser)
+                true
+            }) { it }
             "submitFirefoxCaptcha" -> {
                 val id = call.requiredString("id", result) ?: return
                 val answer = call.requiredString("answer", result) ?: return
@@ -862,6 +870,28 @@ class MainActivity : FlutterFragmentActivity() {
 
     private fun openUrl(url: String) {
         runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+    }
+
+    private fun openFirefoxVpnAuthBrowser(url: String) {
+        val launched = CompletableFuture<Unit>()
+        runOnUiThread {
+            runCatching {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                } catch (failure: ActivityNotFoundException) {
+                    throw IllegalStateException(
+                        "Install a browser to sign in to your Mozilla account.",
+                        failure,
+                    )
+                }
+            }.onSuccess { launched.complete(Unit) }
+                .onFailure { launched.completeExceptionally(it) }
+        }
+        try {
+            launched.get(10, TimeUnit.SECONDS)
+        } catch (failure: ExecutionException) {
+            throw (failure.cause ?: failure)
+        }
     }
 
     private fun openFirefox(): Boolean {

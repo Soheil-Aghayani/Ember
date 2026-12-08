@@ -6,6 +6,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
@@ -193,11 +194,16 @@ class FastlyChallengeSolver(
         }
     }
 
-    private fun installChallengeCookies(solverJar: SimpleCookieJar) {
-        val cookies = solverJar.snapshotAll()
+    private fun installChallengeCookies(solverJar: SimpleCookieJar, pageUrl: String) {
+        val cookies = solverJar.loadForRequest(pageUrl.toHttpUrl())
         if (cookies.isEmpty()) throw FastlyChallengeError("challenge completed but no cookies were issued")
-        for (cookie in cookies) {
-            cookieJar.set(cookie.name, cookie.value, "firefox.com")
+        val targets = listOf(
+            "https://accounts.firefox.com/".toHttpUrl(),
+            "https://api.accounts.firefox.com/v1/".toHttpUrl(),
+            "https://oauth.accounts.firefox.com/v1/".toHttpUrl(),
+        )
+        for (target in targets) {
+            cookieJar.saveFromResponse(target, cookies.filter { it.matches(target) })
         }
     }
 
@@ -246,7 +252,7 @@ class FastlyChallengeSolver(
                 if (body.optString("status") == "success") {
                     val (_, stillChallenged) = fetchChallengePage(solver, pageUrl)
                     if (stillChallenged) throw FastlyChallengeError("challenge cookie not accepted on this exit IP")
-                    installChallengeCookies(solverJar)
+                    installChallengeCookies(solverJar, pageUrl)
                     return
                 }
                 val nextChallenges = body.optJSONArray("ch")

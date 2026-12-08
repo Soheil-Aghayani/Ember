@@ -86,14 +86,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ] else ...[
             Align(
               alignment: AlignmentDirectional.centerStart,
-              child: TextButton.icon(
+              child: TextButton(
                 onPressed: () => setState(() => _category = null),
-                icon: SolarIcon(
-                  Directionality.of(context) == TextDirection.rtl
-                      ? 'alt_arrow_right'
-                      : 'alt_arrow_left',
-                ),
-                label: Text(copy.get('settings')),
+                child: Text(copy.get('settings')),
               ),
             ),
             EmberPageHeader(copy.get(category)),
@@ -361,7 +356,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _tvVpnCard(BuildContext context) {
     final copy = ui.strings;
-    final colors = Theme.of(context).colorScheme;
     return EmberCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -383,10 +377,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
-            child: FilledButton.icon(
+            child: FilledButton(
               onPressed: onOpenHome,
-              icon: SolarIcon('home', color: colors.onPrimary),
-              label: Text(copy.get('useEmberOnTv')),
+              child: Text(copy.get('useEmberOnTv')),
             ),
           ),
         ],
@@ -396,7 +389,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _firefoxVpnCard(BuildContext context) {
     final copy = ui.strings;
-    final colors = Theme.of(context).colorScheme;
     return EmberCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -418,10 +410,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
-            child: FilledButton.icon(
+            child: FilledButton(
               onPressed: _openFirefoxVpn,
-              icon: SolarIcon('global', color: colors.onPrimary),
-              label: Text(copy.get('openFirefox')),
+              child: Text(copy.get('openFirefox')),
             ),
           ),
         ],
@@ -619,10 +610,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           actions: [
-            TextButton.icon(
+            TextButton(
               onPressed: () => Navigator.pop(context),
-              icon: const SolarIcon('close'),
-              label: Text(ui.strings.get('close')),
+              child: Text(ui.strings.get('close')),
             ),
           ],
         ),
@@ -688,19 +678,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           actions: [
-            TextButton.icon(
+            TextButton(
               onPressed: () async {
                 await Clipboard.setData(ClipboardData(text: result.report));
                 if (dialogContext.mounted) Navigator.pop(dialogContext);
                 ui.tell(ui.strings.get('copied'));
               },
-              icon: const SolarIcon('copy'),
-              label: Text(ui.strings.get('copy')),
+              child: Text(ui.strings.get('copy')),
             ),
-            TextButton.icon(
+            TextButton(
               onPressed: () => Navigator.pop(dialogContext),
-              icon: const SolarIcon('close'),
-              label: Text(ui.strings.get('close')),
+              child: Text(ui.strings.get('close')),
             ),
           ],
         ),
@@ -732,6 +720,20 @@ class _FirefoxRelaySectionState extends State<_FirefoxRelaySection> {
   String? _status;
 
   EmberUi get ui => widget.ui;
+
+  Widget _buttonContent(String label, {required bool busy}) => busy
+      ? Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox.square(
+              dimension: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            const SizedBox(width: 8),
+            Text(label),
+          ],
+        )
+      : Text(label);
 
   @override
   void initState() {
@@ -847,7 +849,6 @@ class _FirefoxRelaySectionState extends State<_FirefoxRelaySection> {
   @override
   Widget build(BuildContext context) {
     final copy = ui.strings;
-    final colors = Theme.of(context).colorScheme;
     return EmberCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -868,17 +869,14 @@ class _FirefoxRelaySectionState extends State<_FirefoxRelaySection> {
               ],
             ),
           ),
-          OutlinedButton.icon(
+          OutlinedButton(
             onPressed: _loading || _saving || _testing
                 ? null
                 : _testSharedRelay,
-            icon: _testing
-                ? const SizedBox.square(
-                    dimension: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const SolarIcon('check_circle'),
-            label: Text(copy.get('firefoxRelaySharedTest')),
+            child: _buttonContent(
+              copy.get('firefoxRelaySharedTest'),
+              busy: _testing,
+            ),
           ),
           const SizedBox(height: 14),
           TextField(
@@ -915,31 +913,24 @@ class _FirefoxRelaySectionState extends State<_FirefoxRelaySection> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              FilledButton.icon(
+              FilledButton(
                 onPressed: _loading || _saving ? null : _save,
-                icon: _saving
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : SolarIcon('check_circle', color: colors.onPrimary),
-                label: Text(copy.get('firefoxRelaySave')),
+                child: _buttonContent(
+                  copy.get('firefoxRelaySave'),
+                  busy: _saving,
+                ),
               ),
-              OutlinedButton.icon(
+              OutlinedButton(
                 onPressed: _loading || _saving || _testing ? null : _test,
-                icon: _testing
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const SolarIcon('check_circle'),
-                label: Text(copy.get('firefoxRelayTest')),
+                child: _buttonContent(
+                  copy.get('firefoxRelayTest'),
+                  busy: _testing,
+                ),
               ),
               if (_hasSecret)
-                TextButton.icon(
+                TextButton(
                   onPressed: _loading || _saving ? null : _remove,
-                  icon: const SolarIcon('trash_bin_trash'),
-                  label: Text(copy.get('firefoxRelayRemove')),
+                  child: Text(copy.get('firefoxRelayRemove')),
                 ),
             ],
           ),
@@ -1164,12 +1155,11 @@ class _BackupSection extends StatelessWidget {
             ),
           ),
           actions: [
-            TextButton.icon(
+            TextButton(
               onPressed: () => Navigator.pop(dialogContext),
-              icon: const SolarIcon('close'),
-              label: Text(ui.strings.get('cancel')),
+              child: Text(ui.strings.get('cancel')),
             ),
-            FilledButton.icon(
+            FilledButton(
               onPressed: () => _submit(
                 dialogContext,
                 restore,
@@ -1178,8 +1168,7 @@ class _BackupSection extends StatelessWidget {
                 setDialogState,
                 (value) => error = value,
               ),
-              icon: const SolarIcon('check_circle', color: Colors.white),
-              label: Text(
+              child: Text(
                 ui.strings.get(restore ? 'restoreBackup' : 'createBackup'),
               ),
             ),
@@ -1229,6 +1218,7 @@ class _FirefoxAccountSectionState extends State<_FirefoxAccountSection> {
   bool _loading = true;
   bool _busy = false;
   bool _passwordVisible = false;
+  bool _passwordSignInExpanded = false;
   String? _message;
 
   EmberUi get ui => widget.ui;
@@ -1275,6 +1265,39 @@ class _FirefoxAccountSectionState extends State<_FirefoxAccountSection> {
       if (mounted) setState(() => _busy = false);
     }
   }
+
+  Future<void> _signInInBrowser() async {
+    setState(() {
+      _busy = true;
+      _message = ui.strings.get('mozillaVpnSignInBrowserWaiting');
+    });
+    try {
+      final signedIn = await ui.run(() => ui.api.signInFirefoxVpnInBrowser());
+      if (!mounted) return;
+      if (signedIn != true) {
+        setState(() => _message = null);
+        return;
+      }
+      setState(() => _message = ui.strings.get('mozillaVpnSignedIn'));
+      await _load();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Widget _buttonContent(String label) => _busy
+      ? Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox.square(
+              dimension: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            const SizedBox(width: 8),
+            Text(label),
+          ],
+        )
+      : Text(label);
 
   Future<void> _verifyCode() async {
     setState(() => _busy = true);
@@ -1350,7 +1373,6 @@ class _FirefoxAccountSectionState extends State<_FirefoxAccountSection> {
   @override
   Widget build(BuildContext context) {
     final copy = ui.strings;
-    final colors = Theme.of(context).colorScheme;
     final status = _status;
     final signedIn = status?.hasAccount == true;
     final needsCode = status?.needsTwoFactor == true;
@@ -1394,15 +1416,9 @@ class _FirefoxAccountSectionState extends State<_FirefoxAccountSection> {
             Text(copy.get('mozillaVpnSignedIn')),
             const SizedBox(height: 12),
             if (status!.locations.isEmpty)
-              OutlinedButton.icon(
+              OutlinedButton(
                 onPressed: _busy ? null : _loadLocations,
-                icon: _busy
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const SolarIcon('refresh'),
-                label: Text(copy.get('mozillaVpnRefreshLocations')),
+                child: _buttonContent(copy.get('mozillaVpnRefreshLocations')),
               )
             else
               DropdownButtonFormField<String>(
@@ -1429,30 +1445,17 @@ class _FirefoxAccountSectionState extends State<_FirefoxAccountSection> {
               runSpacing: 8,
               children: [
                 if (status.locations.isNotEmpty)
-                  OutlinedButton.icon(
+                  OutlinedButton(
                     onPressed: _busy ? null : _loadLocations,
-                    icon: _busy
-                        ? const SizedBox.square(
-                            dimension: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const SolarIcon('refresh'),
-                    label: Text(copy.get('mozillaVpnRefreshLocations')),
+                    child: _buttonContent(
+                      copy.get('mozillaVpnRefreshLocations'),
+                    ),
                   ),
-                FilledButton.icon(
+                FilledButton(
                   onPressed: _busy || vpnBusy
                       ? null
                       : () => _toggleConnection(firefoxConnected),
-                  icon: _busy
-                      ? const SizedBox.square(
-                          dimension: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : SolarIcon(
-                          firefoxConnected ? 'close' : 'power',
-                          color: colors.onPrimary,
-                        ),
-                  label: Text(
+                  child: _buttonContent(
                     copy.get(
                       firefoxConnected
                           ? 'mozillaVpnDisconnect'
@@ -1460,10 +1463,9 @@ class _FirefoxAccountSectionState extends State<_FirefoxAccountSection> {
                     ),
                   ),
                 ),
-                TextButton.icon(
+                TextButton(
                   onPressed: _busy || firefoxConnected ? null : _signOut,
-                  icon: const SolarIcon('logout'),
-                  label: Text(copy.get('mozillaVpnSignOut')),
+                  child: Text(copy.get('mozillaVpnSignOut')),
                 ),
               ],
             ),
@@ -1503,68 +1505,78 @@ class _FirefoxAccountSectionState extends State<_FirefoxAccountSection> {
               ),
             ),
             const SizedBox(height: 10),
-            FilledButton.icon(
+            FilledButton(
               onPressed: _busy || _code.text.trim().isEmpty
                   ? null
                   : _verifyCode,
-              icon: _busy
-                  ? const SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : SolarIcon('check_circle', color: colors.onPrimary),
-              label: Text(copy.get('mozillaVpnVerify')),
+              child: _buttonContent(copy.get('mozillaVpnVerify')),
             ),
           ] else ...[
             const SizedBox(height: 14),
-            TextField(
-              controller: _email,
-              enabled: !_busy,
-              onChanged: (_) => setState(() {}),
-              keyboardType: TextInputType.emailAddress,
-              textInputAction: TextInputAction.next,
-              autocorrect: false,
-              decoration: InputDecoration(
-                labelText: copy.get('mozillaVpnEmail'),
-                border: const OutlineInputBorder(),
-              ),
+            FilledButton(
+              onPressed: _busy ? null : _signInInBrowser,
+              child: _buttonContent(copy.get('mozillaVpnSignInBrowser')),
             ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _password,
-              enabled: !_busy,
-              onChanged: (_) => setState(() {}),
-              obscureText: !_passwordVisible,
-              autocorrect: false,
-              enableSuggestions: false,
-              textInputAction: TextInputAction.done,
-              decoration: InputDecoration(
-                labelText: copy.get('mozillaVpnPassword'),
-                border: const OutlineInputBorder(),
-                suffixIcon: IconButton(
-                  tooltip: copy.get(
-                    _passwordVisible ? 'hidePassword' : 'showPassword',
-                  ),
-                  onPressed: () =>
-                      setState(() => _passwordVisible = !_passwordVisible),
-                  icon: SolarIcon(_passwordVisible ? 'eye_closed' : 'eye'),
+            TextButton(
+              onPressed: _busy
+                  ? null
+                  : () => setState(() {
+                      _passwordSignInExpanded = !_passwordSignInExpanded;
+                    }),
+              child: Text(
+                copy.get(
+                  _passwordSignInExpanded
+                      ? 'mozillaVpnHidePasswordSignIn'
+                      : 'mozillaVpnUsePasswordSignIn',
                 ),
               ),
             ),
-            const SizedBox(height: 10),
-            FilledButton.icon(
-              onPressed:
-                  _busy || _email.text.trim().isEmpty || _password.text.isEmpty
-                  ? null
-                  : _signIn,
-              icon: _busy
-                  ? const SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : SolarIcon('global', color: colors.onPrimary),
-              label: Text(copy.get('mozillaVpnSignIn')),
-            ),
+            if (_passwordSignInExpanded) ...[
+              TextField(
+                controller: _email,
+                enabled: !_busy,
+                onChanged: (_) => setState(() {}),
+                keyboardType: TextInputType.emailAddress,
+                textInputAction: TextInputAction.next,
+                autocorrect: false,
+                decoration: InputDecoration(
+                  labelText: copy.get('mozillaVpnEmail'),
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _password,
+                enabled: !_busy,
+                onChanged: (_) => setState(() {}),
+                obscureText: !_passwordVisible,
+                autocorrect: false,
+                enableSuggestions: false,
+                textInputAction: TextInputAction.done,
+                decoration: InputDecoration(
+                  labelText: copy.get('mozillaVpnPassword'),
+                  border: const OutlineInputBorder(),
+                  suffixIcon: IconButton(
+                    tooltip: copy.get(
+                      _passwordVisible ? 'hidePassword' : 'showPassword',
+                    ),
+                    onPressed: () =>
+                        setState(() => _passwordVisible = !_passwordVisible),
+                    icon: SolarIcon(_passwordVisible ? 'eye_closed' : 'eye'),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              FilledButton(
+                onPressed:
+                    _busy ||
+                        _email.text.trim().isEmpty ||
+                        _password.text.isEmpty
+                    ? null
+                    : _signIn,
+                child: _buttonContent(copy.get('mozillaVpnSignIn')),
+              ),
+            ],
           ],
           if (_message != null) ...[
             const SizedBox(height: 10),

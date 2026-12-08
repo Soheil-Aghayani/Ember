@@ -581,6 +581,8 @@ class EmberApi {
           }))?['needsTwoFactor']
           as bool? ??
       false;
+  Future<bool> signInFirefoxVpnInBrowser() async =>
+      await _methods.invokeMethod<bool>('signInFirefoxVpnInBrowser') ?? false;
   Future<bool> submitFirefoxCaptcha(String id, String answer) async =>
       await _methods.invokeMethod<bool>('submitFirefoxCaptcha', {
         'id': id,

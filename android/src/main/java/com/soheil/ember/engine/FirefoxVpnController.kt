@@ -2,6 +2,7 @@ package com.soheil.ember.engine
 
 import android.content.Context
 import com.soheil.ember.data.AndroidAuthTokenStore
+import com.soheil.ember.data.BrowserSignIn
 import com.soheil.ember.data.ControlPlaneHttp
 import com.soheil.ember.data.FxaAuthRepository
 import com.soheil.ember.data.FastlyChallengeSolver
@@ -64,6 +65,12 @@ class FirefoxVpnController(context: Context, captchaPrompt: (String) -> String) 
         require(email.isNotBlank()) { "Enter your Firefox Account email." }
         require(password.isNotEmpty()) { "Enter your Firefox Account password." }
         return auth.startLogin(email, password).getOrThrow()
+    }
+
+    suspend fun signInInBrowser(openBrowser: (String) -> Unit) {
+        auth.clearPendingSession()
+        val authorization = BrowserSignIn(openBrowser).authorize().getOrThrow()
+        auth.signInWithAuthorizationCode(authorization).getOrThrow()
     }
 
     suspend fun submitTwoFactorCode(code: String): Boolean {

@@ -561,10 +561,9 @@ class EmberHelpButton extends StatelessWidget {
         title: Text(title),
         content: SingleChildScrollView(child: Text(message)),
         actions: [
-          TextButton.icon(
+          TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
-            icon: const SolarIcon('check_circle'),
-            label: Text(confirmLabel),
+            child: Text(confirmLabel),
           ),
         ],
       ),
