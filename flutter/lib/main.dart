@@ -27,6 +27,7 @@ class EmberApp extends StatefulWidget {
 
 class _EmberAppState extends State<EmberApp> {
   final _api = EmberApi();
+  final _navigatorKey = GlobalKey<NavigatorState>();
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   StreamSubscription<EmberState>? _subscription;
   EmberState? _state;
@@ -146,8 +147,8 @@ class _EmberAppState extends State<EmberApp> {
   }
 
   Future<void> _showFirefoxCaptcha(EmberCaptchaPrompt prompt) async {
-    final context = _messengerKey.currentContext;
-    if (!mounted || context == null) {
+    final navigator = _navigatorKey.currentState;
+    if (!mounted || navigator == null) {
       await _api.cancelFirefoxCaptcha(prompt.id);
       return;
     }
@@ -171,7 +172,7 @@ class _EmberAppState extends State<EmberApp> {
     final answer = TextEditingController();
     try {
       final value = await showDialog<String>(
-        context: context,
+        context: navigator.context,
         barrierDismissible: false,
         builder: (dialogContext) {
           var canPop = false;
@@ -306,6 +307,7 @@ class _EmberAppState extends State<EmberApp> {
     return MaterialApp(
       title: 'Ember',
       debugShowCheckedModeBanner: false,
+      navigatorKey: _navigatorKey,
       theme: _theme(Brightness.light, appearance: lightAppearance, isTv: isTv),
       darkTheme: _theme(Brightness.dark, appearance: 'dark_choco', isTv: isTv),
       themeMode: themeMode,
