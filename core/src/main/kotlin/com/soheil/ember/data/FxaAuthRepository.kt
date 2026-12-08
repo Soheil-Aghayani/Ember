@@ -307,8 +307,17 @@ class FxaAuthRepository(
         while (response.code == 406 && attempts < FXA_MAX_CHALLENGE_ATTEMPTS) {
             val challengeBody = response.body?.string().orEmpty()
             val challengeUrl = response.request.url.toString()
+            val challengeStatus = response.code
             response.close()
-            challengeSolver.solveAndInstall(challengeUrl, challengeBody)
+            try {
+                challengeSolver.solveAndInstall(challengeUrl, challengeBody)
+            } catch (failure: FastlyChallengeError) {
+                val apiError = runCatching { JSONObject(challengeBody) }.getOrNull()
+                val message = apiError?.optString("message")?.takeIf { it.isNotBlank() }
+                val errno = apiError?.takeIf { it.has("errno") }?.optInt("errno")
+                if (message != null) throw FxaApiError(message, errno, challengeStatus)
+                throw failure
+            }
             response = ControlPlaneHttp.client.newCall(buildRequest()).execute()
             attempts++
         }

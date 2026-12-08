@@ -20,6 +20,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   bool _diagnosticsRunning = false;
   int _firefoxRelayRevision = 0;
+  final _appearanceKey = GlobalKey();
+  final _appsKey = GlobalKey();
+  final _profilesKey = GlobalKey();
+  final _firefoxKey = GlobalKey();
+  final _toolsKey = GlobalKey();
 
   @override
   Widget build(BuildContext context) {
@@ -41,6 +46,44 @@ class _SettingsScreenState extends State<SettingsScreen> {
       children: [
         EmberPageHeader(copy.get('settings')),
         const SizedBox(height: 8),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              _settingsShortcut(
+                context,
+                copy.get('appearance'),
+                'sun_2',
+                _appearanceKey,
+              ),
+              _settingsShortcut(
+                context,
+                copy.get('apps'),
+                'server_2',
+                _appsKey,
+              ),
+              _settingsShortcut(
+                context,
+                copy.get('profiles'),
+                'file_text',
+                _profilesKey,
+              ),
+              _settingsShortcut(
+                context,
+                copy.get('firefoxVpnTitle'),
+                'global',
+                _firefoxKey,
+              ),
+              _settingsShortcut(
+                context,
+                copy.get('diagnosticsTitle'),
+                'settings',
+                _toolsKey,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
         _sectionTitle(context, copy.get('settingsLanguage')),
         EmberCard(
           padding: const EdgeInsets.symmetric(vertical: 4),
@@ -51,6 +94,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           context,
           copy.get('appearance'),
           help: copy.get('appearanceHelp'),
+          key: _appearanceKey,
         ),
         EmberCard(
           padding: EdgeInsets.zero,
@@ -128,7 +172,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
           onPressed: () => ui.run(() => ui.api.openAlwaysOnSettings()),
         ),
         const SizedBox(height: 14),
-        _sectionTitle(context, copy.get('apps'), help: copy.get('appsApply')),
+        _sectionTitle(
+          context,
+          copy.get('apps'),
+          help: copy.get('appsApply'),
+          key: _appsKey,
+        ),
         EmberCard(
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: RadioGroup<String>(
@@ -203,6 +252,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           context,
           copy.get('profiles'),
           help: copy.get('profilesHelp'),
+          key: _profilesKey,
         ),
         _ProfilesSection(ui: ui),
         const SizedBox(height: 14),
@@ -218,6 +268,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           copy.get('firefoxRelayTitle'),
           help:
               '${copy.get('firefoxRelayHelp')}\n\n${copy.get('firefoxRelayGuide')}',
+          key: _firefoxKey,
         ),
         _FirefoxRelaySection(
           ui: ui,
@@ -257,15 +308,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
           onPressed: () => ui.run(() => ui.api.openBatterySettings()),
         ),
         const SizedBox(height: 8),
-        EmberActionTile(
-          icon: 'info_circle',
-          title: copy.get('diagnosticsTitle'),
-          subtitle: _diagnosticsRunning ? copy.get('diagnosticsRunning') : null,
-          helpText: copy.get('diagnosticsHelp'),
-          helpTooltip: copy.get('moreInfo'),
-          helpConfirmLabel: copy.get('gotIt'),
-          loading: _diagnosticsRunning,
-          onPressed: () => _runDiagnostics(context),
+        KeyedSubtree(
+          key: _toolsKey,
+          child: EmberActionTile(
+            icon: 'info_circle',
+            title: copy.get('diagnosticsTitle'),
+            subtitle: _diagnosticsRunning
+                ? copy.get('diagnosticsRunning')
+                : null,
+            helpText: copy.get('diagnosticsHelp'),
+            helpTooltip: copy.get('moreInfo'),
+            helpConfirmLabel: copy.get('gotIt'),
+            loading: _diagnosticsRunning,
+            onPressed: () => _runDiagnostics(context),
+          ),
         ),
       ],
     );
@@ -380,23 +436,56 @@ class _SettingsScreenState extends State<SettingsScreen> {
     confirmLabel: ui.strings.get('gotIt'),
   );
 
-  Widget _sectionTitle(BuildContext context, String title, {String? help}) =>
-      Padding(
-        padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                title,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
+  Widget _settingsShortcut(
+    BuildContext context,
+    String label,
+    String icon,
+    GlobalKey target,
+  ) => Padding(
+    padding: const EdgeInsets.only(right: 8),
+    child: ActionChip(
+      avatar: SolarIcon(
+        icon,
+        size: 18,
+        color: Theme.of(context).colorScheme.primary,
+      ),
+      label: Text(label),
+      onPressed: () {
+        final targetContext = target.currentContext;
+        if (targetContext != null) {
+          Scrollable.ensureVisible(
+            targetContext,
+            duration: const Duration(milliseconds: 320),
+            curve: Curves.easeOutCubic,
+            alignment: 0.08,
+          );
+        }
+      },
+    ),
+  );
+
+  Widget _sectionTitle(
+    BuildContext context,
+    String title, {
+    String? help,
+    Key? key,
+  }) => Padding(
+    key: key,
+    padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            title,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
-            if (help != null) _helpButton(title, help),
-          ],
+          ),
         ),
-      );
+        if (help != null) _helpButton(title, help),
+      ],
+    ),
+  );
 
   Future<void> _showAppPicker(BuildContext context) async {
     final appsFuture = ui.api.listApps();
