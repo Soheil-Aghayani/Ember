@@ -91,7 +91,7 @@ class FastlyChallengeSolver(
 
     private fun fetchChallengePage(client: OkHttpClient, pageUrl: String): Pair<String, Boolean> {
         val body = fetchText(client, pageUrl)
-        val isChallenge = body.contains("/_fs-ch-") && body.contains("Client Challenge")
+        val isChallenge = body.contains("/_fs-ch-")
         return body to isChallenge
     }
 
@@ -209,7 +209,7 @@ class FastlyChallengeSolver(
 
         val pageUrl = "$base/"
         val initialPage = challengeBody?.takeIf { challengeUrl?.startsWith(base) == true }
-        val (page, isChallenge) = initialPage?.let { it to (it.contains("/_fs-ch-") && it.contains("Client Challenge")) }
+        val (page, isChallenge) = initialPage?.let { it to it.contains("/_fs-ch-") }
             ?: fetchChallengePage(solver, pageUrl)
         if (!isChallenge) throw NoChallengePage()
 
