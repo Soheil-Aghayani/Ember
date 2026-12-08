@@ -47,7 +47,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: _languageOptions(context),
         ),
         const SizedBox(height: 14),
-        _sectionTitle(context, copy.get('appearance')),
+        _sectionTitle(
+          context,
+          copy.get('appearance'),
+          help: copy.get('appearanceHelp'),
+        ),
         EmberCard(
           padding: EdgeInsets.zero,
           child: PopupMenuButton<String>(
@@ -84,16 +88,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           copy.appearanceLabel(ui.appearance),
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
-                        const SizedBox(height: 3),
-                        Text(
-                          copy.get('appearanceHelp'),
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant,
-                              ),
-                        ),
                       ],
                     ),
                   ),
@@ -116,19 +110,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
             value: state.autoFailover,
             onChanged: (enabled) =>
                 ui.run(() => ui.api.setAutoFailover(enabled)),
-            title: Text(copy.get('autoSwitch')),
-            subtitle: Text(copy.get('autoSwitchHelp')),
+            title: Row(
+              children: [
+                Expanded(child: Text(copy.get('autoSwitch'))),
+                _helpButton(copy.get('autoSwitch'), copy.get('autoSwitchHelp')),
+              ],
+            ),
           ),
         ),
         const SizedBox(height: 8),
         EmberActionTile(
           icon: 'refresh',
           title: copy.get('autoReconnectTitle'),
-          subtitle: copy.get('autoReconnectHelp'),
+          helpText: copy.get('autoReconnectHelp'),
+          helpTooltip: copy.get('moreInfo'),
+          helpConfirmLabel: copy.get('gotIt'),
           onPressed: () => ui.run(() => ui.api.openAlwaysOnSettings()),
         ),
         const SizedBox(height: 14),
-        _sectionTitle(context, copy.get('apps')),
+        _sectionTitle(context, copy.get('apps'), help: copy.get('appsApply')),
         EmberCard(
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: RadioGroup<String>(
@@ -142,16 +142,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   RadioListTile<String>(
                     value: mode,
                     title: Text(labels[mode]!),
-                    subtitle: descriptions[mode] == null
+                    secondary: descriptions[mode] == null
                         ? null
-                        : Text(descriptions[mode]!),
+                        : _helpButton(labels[mode]!, descriptions[mode]!),
                     controlAffinity: ListTileControlAffinity.leading,
                   ),
               ],
             ),
           ),
         ),
-        _settingsHelp(context, copy.get('appsApply')),
         Row(
           children: [
             Expanded(
@@ -200,15 +199,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
         ),
         const SizedBox(height: 14),
-        _sectionTitle(context, copy.get('profiles')),
+        _sectionTitle(
+          context,
+          copy.get('profiles'),
+          help: copy.get('profilesHelp'),
+        ),
         _ProfilesSection(ui: ui),
-        _settingsHelp(context, copy.get('profilesHelp')),
         const SizedBox(height: 14),
-        _sectionTitle(context, copy.get('backupTitle')),
+        _sectionTitle(
+          context,
+          copy.get('backupTitle'),
+          help: copy.get('backupHelp'),
+        ),
         _BackupSection(ui: ui),
-        _settingsHelp(context, copy.get('backupHelp')),
         const SizedBox(height: 14),
-        _sectionTitle(context, copy.get('firefoxRelayTitle')),
+        _sectionTitle(
+          context,
+          copy.get('firefoxRelayTitle'),
+          help:
+              '${copy.get('firefoxRelayHelp')}\n\n${copy.get('firefoxRelayGuide')}',
+        ),
         _FirefoxRelaySection(
           ui: ui,
           onChanged: () => setState(() => _firefoxRelayRevision++),
@@ -222,14 +232,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
           EmberActionTile(
             icon: 'power',
             title: copy.get('addTileTitle'),
-            subtitle: copy.get('addTileHelp'),
+            helpText: copy.get('addTileHelp'),
+            helpTooltip: copy.get('moreInfo'),
+            helpConfirmLabel: copy.get('gotIt'),
             onPressed: _requestTile,
           ),
           const SizedBox(height: 8),
           EmberActionTile(
             icon: 'global',
             title: copy.get('addWidgetTitle'),
-            subtitle: copy.get('addWidgetHelp'),
+            helpText: copy.get('addWidgetHelp'),
+            helpTooltip: copy.get('moreInfo'),
+            helpConfirmLabel: copy.get('gotIt'),
             onPressed: _requestWidget,
           ),
           const SizedBox(height: 8),
@@ -237,51 +251,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
         EmberActionTile(
           icon: 'settings',
           title: copy.get('keepBgTitle'),
-          subtitle: copy.get('keepBgHelp'),
+          helpText: copy.get('keepBgHelp'),
+          helpTooltip: copy.get('moreInfo'),
+          helpConfirmLabel: copy.get('gotIt'),
           onPressed: () => ui.run(() => ui.api.openBatterySettings()),
         ),
         const SizedBox(height: 8),
         EmberActionTile(
           icon: 'info_circle',
           title: copy.get('diagnosticsTitle'),
-          subtitle: copy.get(
-            _diagnosticsRunning ? 'diagnosticsRunning' : 'diagnosticsHelp',
-          ),
+          subtitle: _diagnosticsRunning ? copy.get('diagnosticsRunning') : null,
+          helpText: copy.get('diagnosticsHelp'),
+          helpTooltip: copy.get('moreInfo'),
+          helpConfirmLabel: copy.get('gotIt'),
           loading: _diagnosticsRunning,
           onPressed: () => _runDiagnostics(context),
         ),
       ],
-    );
-  }
-
-  Widget _settingsHelp(BuildContext context, String text) {
-    final colors = Theme.of(context).colorScheme;
-    final label = Text(
-      text,
-      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-        color: ui.appearance == 'kitkat'
-            ? colors.onSurface
-            : colors.onSurfaceVariant,
-      ),
-    );
-    if (ui.appearance != 'kitkat') {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
-        child: label,
-      );
-    }
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 6, 4, 4),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: colors.surface.withValues(alpha: .97),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: Colors.white.withValues(alpha: .9)),
-        ),
-        child: label,
-      ),
     );
   }
 
@@ -292,12 +278,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            copy.get('firefoxVpnTvTitle'),
-            style: Theme.of(context).textTheme.titleMedium,
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  copy.get('firefoxVpnTvTitle'),
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              _helpButton(
+                copy.get('firefoxVpnTvTitle'),
+                copy.get('firefoxVpnTvHelp'),
+              ),
+            ],
           ),
-          const SizedBox(height: 8),
-          Text(copy.get('firefoxVpnTvHelp')),
           const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
@@ -319,16 +313,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            copy.get('firefoxVpnTitle'),
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 8),
-          Text(copy.get('firefoxVpnSteps')),
-          const SizedBox(height: 8),
-          Text(
-            copy.get('firefoxVpnLimit'),
-            style: Theme.of(context).textTheme.bodySmall,
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  copy.get('firefoxVpnTitle'),
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              _helpButton(
+                copy.get('firefoxVpnTitle'),
+                '${copy.get('firefoxVpnSteps')}\n\n${copy.get('firefoxVpnLimit')}',
+              ),
+            ],
           ),
           const SizedBox(height: 12),
           SizedBox(
@@ -376,14 +373,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
     controlAffinity: ListTileControlAffinity.leading,
   );
 
-  Widget _sectionTitle(BuildContext context, String title) => Padding(
-    padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
-    child: Text(
-      title,
-      style: Theme.of(context).textTheme.titleMedium
-          ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-    ),
+  Widget _helpButton(String title, String message) => EmberHelpButton(
+    title: title,
+    message: message,
+    tooltip: ui.strings.get('moreInfo'),
+    confirmLabel: ui.strings.get('gotIt'),
   );
+
+  Widget _sectionTitle(BuildContext context, String title, {String? help}) =>
+      Padding(
+        padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                title,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            if (help != null) _helpButton(title, help),
+          ],
+        ),
+      );
 
   Future<void> _showAppPicker(BuildContext context) async {
     final appsFuture = ui.api.listApps();
@@ -691,14 +704,21 @@ class _FirefoxRelaySectionState extends State<_FirefoxRelaySection> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(copy.get('firefoxRelayHelp')),
-          const SizedBox(height: 8),
           SwitchListTile.adaptive(
             contentPadding: EdgeInsets.zero,
             value: _sharedEnabled,
             onChanged: _loading || _saving ? null : _toggleSharedRelay,
-            title: Text(copy.get('firefoxRelaySharedTitle')),
-            subtitle: Text(copy.get('firefoxRelaySharedHelp')),
+            title: Row(
+              children: [
+                Expanded(child: Text(copy.get('firefoxRelaySharedTitle'))),
+                EmberHelpButton(
+                  title: copy.get('firefoxRelaySharedTitle'),
+                  message: copy.get('firefoxRelaySharedHelp'),
+                  tooltip: copy.get('moreInfo'),
+                  confirmLabel: copy.get('gotIt'),
+                ),
+              ],
+            ),
           ),
           OutlinedButton.icon(
             onPressed: _loading || _saving || _testing
@@ -711,12 +731,6 @@ class _FirefoxRelaySectionState extends State<_FirefoxRelaySection> {
                   )
                 : const SolarIcon('check_circle'),
             label: Text(copy.get('firefoxRelaySharedTest')),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            copy.get('firefoxRelayGuide'),
-            style: Theme.of(context).textTheme.bodySmall
-                ?.copyWith(color: colors.onSurfaceVariant),
           ),
           const SizedBox(height: 14),
           TextField(
@@ -1066,6 +1080,7 @@ class _FirefoxAccountSectionState extends State<_FirefoxAccountSection> {
   FirefoxVpnStatus? _status;
   bool _loading = true;
   bool _busy = false;
+  bool _passwordVisible = false;
   String? _message;
 
   EmberUi get ui => widget.ui;
@@ -1101,11 +1116,12 @@ class _FirefoxAccountSectionState extends State<_FirefoxAccountSection> {
       );
       if (!mounted || needsCode == null) return;
       _password.clear();
-      setState(
-        () => _message = needsCode
+      setState(() {
+        _passwordVisible = false;
+        _message = needsCode
             ? ui.strings.get('mozillaVpnTwoFactorHelp')
-            : ui.strings.get('mozillaVpnSignedIn'),
-      );
+            : ui.strings.get('mozillaVpnSignedIn');
+      });
       await _load();
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -1138,7 +1154,10 @@ class _FirefoxAccountSectionState extends State<_FirefoxAccountSection> {
       if (!mounted || signedOut != true) return;
       _code.clear();
       _password.clear();
-      setState(() => _message = null);
+      setState(() {
+        _message = null;
+        _passwordVisible = false;
+      });
       await _load();
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -1187,7 +1206,6 @@ class _FirefoxAccountSectionState extends State<_FirefoxAccountSection> {
     final status = _status;
     final signedIn = status?.hasAccount == true;
     final needsCode = status?.needsTwoFactor == true;
-    final relayReady = status?.relayConfigured == true;
     final selectedCode = status?.selectedCountryCode ?? '';
     final locationCodes =
         status?.locations.map((item) => item.code).toSet() ?? {};
@@ -1203,20 +1221,23 @@ class _FirefoxAccountSectionState extends State<_FirefoxAccountSection> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            copy.get('mozillaVpnTitle'),
-            style: Theme.of(context).textTheme.titleMedium,
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  copy.get('mozillaVpnTitle'),
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              EmberHelpButton(
+                title: copy.get('mozillaVpnTitle'),
+                message:
+                    '${copy.get('mozillaVpnHelp')}\n\n${copy.get('mozillaVpnNoRelay')}',
+                tooltip: copy.get('moreInfo'),
+                confirmLabel: copy.get('gotIt'),
+              ),
+            ],
           ),
-          const SizedBox(height: 8),
-          Text(copy.get('mozillaVpnHelp')),
-          if (!relayReady) ...[
-            const SizedBox(height: 10),
-            Text(
-              copy.get('mozillaVpnNoRelay'),
-              style: Theme.of(context).textTheme.bodySmall
-                  ?.copyWith(color: colors.onSurfaceVariant),
-            ),
-          ],
           if (_loading) ...[
             const SizedBox(height: 12),
             const LinearProgressIndicator(),
@@ -1365,13 +1386,21 @@ class _FirefoxAccountSectionState extends State<_FirefoxAccountSection> {
               controller: _password,
               enabled: !_busy,
               onChanged: (_) => setState(() {}),
-              obscureText: true,
+              obscureText: !_passwordVisible,
               autocorrect: false,
               enableSuggestions: false,
               textInputAction: TextInputAction.done,
               decoration: InputDecoration(
                 labelText: copy.get('mozillaVpnPassword'),
                 border: const OutlineInputBorder(),
+                suffixIcon: IconButton(
+                  tooltip: copy.get(
+                    _passwordVisible ? 'hidePassword' : 'showPassword',
+                  ),
+                  onPressed: () =>
+                      setState(() => _passwordVisible = !_passwordVisible),
+                  icon: SolarIcon(_passwordVisible ? 'eye_closed' : 'eye'),
+                ),
               ),
             ),
             const SizedBox(height: 10),

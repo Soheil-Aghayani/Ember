@@ -268,6 +268,21 @@ class EmberProfile {
   }
 }
 
+class EmberCaptchaPrompt {
+  const EmberCaptchaPrompt({required this.id, required this.imageDataUrl});
+
+  final String id;
+  final String imageDataUrl;
+
+  factory EmberCaptchaPrompt.fromMap(Object? value) {
+    final map = _map(value);
+    return EmberCaptchaPrompt(
+      id: map['id'] as String? ?? '',
+      imageDataUrl: map['imageDataUrl'] as String? ?? '',
+    );
+  }
+}
+
 class EmberState {
   const EmberState({
     required this.isTv,
@@ -296,6 +311,7 @@ class EmberState {
     this.siteLabel,
     this.siteResults = const {},
     this.testLimitReason,
+    this.firefoxCaptcha,
   });
 
   final bool isTv;
@@ -324,6 +340,7 @@ class EmberState {
   final String? siteLabel;
   final Map<String, EmberSiteResult> siteResults;
   final String? testLimitReason;
+  final EmberCaptchaPrompt? firefoxCaptcha;
 
   bool get connected => phase == 'connected';
   bool get connecting => phase == 'connecting';
@@ -381,6 +398,9 @@ class EmberState {
         (key, value) => MapEntry(key, EmberSiteResult.fromMap(value)),
       ),
       testLimitReason: data['testLimitReason'] as String?,
+      firefoxCaptcha: data['firefoxCaptcha'] == null
+          ? null
+          : EmberCaptchaPrompt.fromMap(data['firefoxCaptcha']),
     );
   }
 }
@@ -560,6 +580,15 @@ class EmberApi {
             'password': password,
           }))?['needsTwoFactor']
           as bool? ??
+      false;
+  Future<bool> submitFirefoxCaptcha(String id, String answer) async =>
+      await _methods.invokeMethod<bool>('submitFirefoxCaptcha', {
+        'id': id,
+        'answer': answer,
+      }) ??
+      false;
+  Future<bool> cancelFirefoxCaptcha(String id) async =>
+      await _methods.invokeMethod<bool>('cancelFirefoxCaptcha', {'id': id}) ??
       false;
   Future<bool> submitFirefoxVpnCode(String code) async =>
       (await _methods.invokeMapMethod<Object?, Object?>(

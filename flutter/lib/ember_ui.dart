@@ -448,60 +448,127 @@ class EmberActionTile extends StatelessWidget {
     required this.title,
     required this.onPressed,
     this.subtitle,
+    this.helpText,
+    this.helpTooltip,
+    this.helpConfirmLabel,
     this.loading = false,
   });
 
   final String icon;
   final String title;
   final String? subtitle;
+  final String? helpText;
+  final String? helpTooltip;
+  final String? helpConfirmLabel;
   final VoidCallback onPressed;
   final bool loading;
 
   @override
-  Widget build(BuildContext context) => InkWell(
-    onTap: loading ? null : onPressed,
-    borderRadius: BorderRadius.circular(18),
-    child: EmberCard(
-      padding: const EdgeInsets.all(16),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final content = Row(
+      children: [
+        SolarIcon(icon, color: theme.colorScheme.primary),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: theme.textTheme.bodyLarge),
+              if (subtitle != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  subtitle!,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        if (loading)
+          SizedBox.square(
+            dimension: 20,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: theme.colorScheme.primary,
+            ),
+          )
+        else
+          SolarIcon(
+            Directionality.of(context) == TextDirection.rtl
+                ? 'alt_arrow_left'
+                : 'alt_arrow_right',
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+      ],
+    );
+
+    if (helpText == null) {
+      return InkWell(
+        onTap: loading ? null : onPressed,
+        borderRadius: BorderRadius.circular(18),
+        child: EmberCard(padding: const EdgeInsets.all(16), child: content),
+      );
+    }
+
+    return EmberCard(
+      padding: EdgeInsets.zero,
       child: Row(
         children: [
-          SolarIcon(icon, color: Theme.of(context).colorScheme.primary),
-          const SizedBox(width: 14),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: Theme.of(context).textTheme.bodyLarge),
-                if (subtitle != null) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    subtitle!,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ],
+            child: InkWell(
+              onTap: loading ? null : onPressed,
+              borderRadius: BorderRadius.circular(18),
+              child: Padding(padding: const EdgeInsets.all(16), child: content),
             ),
           ),
-          const SizedBox(width: 8),
-          if (loading)
-            SizedBox.square(
-              dimension: 20,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: Theme.of(context).colorScheme.primary,
-              ),
-            )
-          else
-            SolarIcon(
-              Directionality.of(context) == TextDirection.rtl
-                  ? 'alt_arrow_left'
-                  : 'alt_arrow_right',
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
+          EmberHelpButton(
+            title: title,
+            message: helpText!,
+            tooltip: helpTooltip ?? 'More information',
+            confirmLabel: helpConfirmLabel ?? 'OK',
+          ),
+          const SizedBox(width: 4),
+        ],
+      ),
+    );
+  }
+}
+
+class EmberHelpButton extends StatelessWidget {
+  const EmberHelpButton({
+    super.key,
+    required this.title,
+    required this.message,
+    required this.tooltip,
+    required this.confirmLabel,
+  });
+
+  final String title;
+  final String message;
+  final String tooltip;
+  final String confirmLabel;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: tooltip,
+    onPressed: () => showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(title),
+        content: SingleChildScrollView(child: Text(message)),
+        actions: [
+          TextButton.icon(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            icon: const SolarIcon('check_circle'),
+            label: Text(confirmLabel),
+          ),
         ],
       ),
     ),
+    icon: const SolarIcon('question_circle'),
   );
 }

@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
@@ -29,6 +31,7 @@ class _EmberAppState extends State<EmberApp> {
   StreamSubscription<EmberState>? _subscription;
   EmberState? _state;
   String? _lastNotice;
+  String? _lastCaptchaId;
   String _appearance = 'mint';
 
   @override
@@ -82,6 +85,15 @@ class _EmberAppState extends State<EmberApp> {
   void _accept(EmberState next) {
     if (!mounted) return;
     setState(() => _state = next);
+    final captcha = next.firefoxCaptcha;
+    if (captcha == null) {
+      _lastCaptchaId = null;
+    } else if (captcha.id.isNotEmpty && captcha.id != _lastCaptchaId) {
+      _lastCaptchaId = captcha.id;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_showFirefoxCaptcha(captcha));
+      });
+    }
     if (next.notice == null) {
       _lastNotice = null;
     } else if (next.notice != _lastNotice) {
@@ -123,9 +135,138 @@ class _EmberAppState extends State<EmberApp> {
   }
 
   void _showMessage(String message) {
+    final normalized = message.trim();
+    final displayedMessage = normalized == 'CAPTCHA entry was cancelled.'
+        ? EmberStrings(_state != null && _effectivePersian(_state!))
+              .get('mozillaCaptchaCanceled')
+        : message;
     _messengerKey.currentState
       ?..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+      ..showSnackBar(SnackBar(content: Text(displayedMessage)));
+  }
+
+  Future<void> _showFirefoxCaptcha(EmberCaptchaPrompt prompt) async {
+    final context = _messengerKey.currentContext;
+    if (!mounted || context == null) {
+      await _api.cancelFirefoxCaptcha(prompt.id);
+      return;
+    }
+
+    final strings = EmberStrings(_state != null && _effectivePersian(_state!));
+    final comma = prompt.imageDataUrl.indexOf(',');
+    if (comma < 0) {
+      await _api.cancelFirefoxCaptcha(prompt.id);
+      _showMessage(strings.get('mozillaCaptchaImageError'));
+      return;
+    }
+
+    late final Uint8List image;
+    try {
+      image = base64Decode(prompt.imageDataUrl.substring(comma + 1));
+    } on FormatException {
+      await _api.cancelFirefoxCaptcha(prompt.id);
+      _showMessage(strings.get('mozillaCaptchaImageError'));
+      return;
+    }
+    final answer = TextEditingController();
+    try {
+      final value = await showDialog<String>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) {
+          var canPop = false;
+          return StatefulBuilder(
+            builder: (dialogContext, setDialogState) {
+              void finish(String? result) {
+                if (canPop) return;
+                setDialogState(() => canPop = true);
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (dialogContext.mounted) {
+                    Navigator.of(dialogContext).pop(result);
+                  }
+                });
+              }
+
+              return PopScope<String>(
+                canPop: canPop,
+                child: AlertDialog(
+                  title: Text(strings.get('mozillaCaptchaTitle')),
+                  content: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(strings.get('mozillaCaptchaHelp')),
+                        const SizedBox(height: 14),
+                        Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              maxWidth: 420,
+                              maxHeight: 180,
+                            ),
+                            child: Image.memory(
+                              image,
+                              fit: BoxFit.contain,
+                              errorBuilder: (context, error, stackTrace) =>
+                                  Text(strings.get('mozillaCaptchaImageError')),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: answer,
+                          autofocus: true,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          maxLength: 64,
+                          textInputAction: TextInputAction.done,
+                          onSubmitted: (value) {
+                            if (value.trim().isNotEmpty) {
+                              finish(value.trim());
+                            }
+                          },
+                          decoration: InputDecoration(
+                            labelText: strings.get('mozillaCaptchaAnswer'),
+                            border: const OutlineInputBorder(),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  actions: [
+                    TextButton.icon(
+                      onPressed: () => finish(null),
+                      icon: const SolarIcon('close'),
+                      label: Text(strings.get('cancel')),
+                    ),
+                    FilledButton.icon(
+                      onPressed: () {
+                        final value = answer.text.trim();
+                        if (value.isNotEmpty) finish(value);
+                      },
+                      icon: const SolarIcon('check_circle'),
+                      label: Text(strings.get('mozillaCaptchaSubmit')),
+                    ),
+                  ],
+                ),
+              );
+            },
+          );
+        },
+      );
+
+      if (value == null) {
+        await _api.cancelFirefoxCaptcha(prompt.id);
+      } else {
+        final accepted = await _api.submitFirefoxCaptcha(prompt.id, value);
+        if (!accepted) _showMessage(strings.get('mozillaCaptchaExpired'));
+      }
+    } catch (error) {
+      await _api.cancelFirefoxCaptcha(prompt.id);
+      _showMessage(error.toString());
+    } finally {
+      answer.dispose();
+    }
   }
 
   void _showUpdateAvailable(String version, EmberState state) {

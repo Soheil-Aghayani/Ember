@@ -4,6 +4,7 @@ import android.content.Context
 import com.soheil.ember.data.AndroidAuthTokenStore
 import com.soheil.ember.data.ControlPlaneHttp
 import com.soheil.ember.data.FxaAuthRepository
+import com.soheil.ember.data.FastlyChallengeSolver
 import com.soheil.ember.data.GUARDIAN_ENDPOINT_DEFAULT
 import com.soheil.ember.data.GuardianClient
 import com.soheil.ember.data.ServerListClient
@@ -39,11 +40,12 @@ data class FirefoxVpnConnection(
 }
 
 /** Firefox account control plane and HTTP/2 data session, shared by Android phone and TV. */
-class FirefoxVpnController(context: Context) {
+class FirefoxVpnController(context: Context, captchaPrompt: (String) -> String) {
     private val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
     private val tokenStore = AndroidAuthTokenStore(context)
-    private val auth = FxaAuthRepository(tokenStore)
-    private val guardian = GuardianClient()
+    private val challengeSolver = FastlyChallengeSolver(ControlPlaneHttp.cookieJar, captchaPrompt)
+    private val auth = FxaAuthRepository(tokenStore, challengeSolver)
+    private val guardian = GuardianClient(challengeSolver)
     private val serverList = ServerListClient(File(context.cacheDir, "firefox-vpn"))
 
     fun status(relayConfigured: Boolean): FirefoxVpnStatus {

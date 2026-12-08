@@ -16,7 +16,7 @@ class FastlyChallengeError(message: String) : Exception(message)
 
 private const val SOLVE_TIMEOUT_SECONDS = 60L
 
-private const val MAX_POST_BACK_ROUNDS = 3
+private const val MAX_POST_BACK_ROUNDS = 8
 
 private const val SOLVER_USER_AGENT =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
@@ -29,7 +29,10 @@ private const val HTML_ACCEPT =
 private val CHALLENGE_PREFIX_REGEX = Regex("/_fs-ch-[A-Za-z0-9]+")
 private val INIT_CALL_REGEX = Regex("init\\((\\[[^\\]]*\\]),\\s*\"([^\"]+)\",\\s*\"([^\"]+)\"")
 
-class FastlyChallengeSolver(private val cookieJar: SimpleCookieJar) {
+class FastlyChallengeSolver(
+    private val cookieJar: SimpleCookieJar,
+    private val captchaPrompt: ((String) -> String)? = null,
+) {
 
     private class NoChallengePage : Exception()
 
@@ -170,6 +173,20 @@ class FastlyChallengeSolver(private val cookieJar: SimpleCookieJar) {
                 put("auth", fetchPat(client, prefixUrl, token))
             }
             "clientmetrics" -> clientMetricsAnswer()
+            "captcha" -> {
+                val image = data.optString("image_b64", "")
+                    .takeIf { it.startsWith("data:image/") && it.contains(',') }
+                    ?: throw FastlyChallengeError("Fastly returned an invalid image CAPTCHA.")
+                val answer = captchaPrompt?.invoke(image)?.trim()
+                    ?: throw FastlyChallengeError("Fastly requires an image CAPTCHA; answer it in Ember and retry.")
+                if (answer.isBlank() || answer.length > 64) {
+                    throw FastlyChallengeError("Enter a CAPTCHA answer between 1 and 64 characters.")
+                }
+                JSONObject().apply {
+                    put("ty", "captcha")
+                    put("answer", answer)
+                }
+            }
             else -> throw FastlyChallengeError("unsupported Fastly challenge type '$type' (captcha cannot be solved automatically)")
         }
     }

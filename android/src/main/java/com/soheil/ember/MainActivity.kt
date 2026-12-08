@@ -220,6 +220,7 @@ class MainActivity : FlutterFragmentActivity() {
         engine.appMode.map { Unit },
         engine.appPackages.map { Unit },
         engine.siteCheck.map { Unit },
+        engine.firefoxCaptchaPrompt.map { Unit },
         engine.subscriptions.subscriptions.map { Unit },
         engine.subscriptions.results.map { Unit },
     ).onStart { emit(Unit) }
@@ -256,6 +257,9 @@ class MainActivity : FlutterFragmentActivity() {
             "testProgress" to engine.testProgress.value,
             "testLimitReason" to engine.testLimitReason(),
             "notice" to engine.notice.value,
+            "firefoxCaptcha" to engine.firefoxCaptchaPrompt.value?.let { prompt ->
+                mapOf("id" to prompt.id, "imageDataUrl" to prompt.imageDataUrl)
+            },
             "settings" to mapOf(
                 "language" to engine.language.value,
                 "autoFailover" to engine.autoFailover.value,
@@ -558,6 +562,15 @@ class MainActivity : FlutterFragmentActivity() {
                 runWork(result, { engine.firefoxVpn.signIn(email, password) }) { needsTwoFactor ->
                     mapOf("needsTwoFactor" to needsTwoFactor)
                 }
+            }
+            "submitFirefoxCaptcha" -> {
+                val id = call.requiredString("id", result) ?: return
+                val answer = call.requiredString("answer", result) ?: return
+                result.success(engine.submitFirefoxCaptcha(id, answer))
+            }
+            "cancelFirefoxCaptcha" -> {
+                val id = call.requiredString("id", result) ?: return
+                result.success(engine.cancelFirefoxCaptcha(id))
             }
             "submitFirefoxVpnCode" -> {
                 val code = call.requiredString("code", result) ?: return

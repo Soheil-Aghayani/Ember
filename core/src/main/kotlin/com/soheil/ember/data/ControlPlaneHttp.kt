@@ -65,7 +65,7 @@ data class ControlPlaneRelayConfig(
         require(secret.isEmpty() || secret.length in 32..4096) {
             "Use a relay secret with 32 to 4096 characters."
         }
-        require(!shared || (secret.isEmpty() && endpoint.toString() == EMBER_SHARED_FIREFOX_RELAY_URL)) {
+        require(!shared || (secret.isEmpty() && endpoint.toString().removeSuffix("/") == EMBER_SHARED_FIREFOX_RELAY_URL)) {
             "The built-in relay configuration is invalid."
         }
         require(!shared || !routeAllControlRequests) {

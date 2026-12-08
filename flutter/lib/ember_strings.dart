@@ -171,6 +171,17 @@ class EmberStrings {
     'mozillaVpnEmail': 'Mozilla account email',
     'mozillaVpnPassword': 'Password',
     'mozillaVpnSignIn': 'Sign in',
+    'mozillaCaptchaTitle': 'Mozilla security check',
+    'mozillaCaptchaHelp':
+        'Type the characters shown in this image to continue signing in.',
+    'mozillaCaptchaAnswer': 'Characters in image',
+    'mozillaCaptchaSubmit': 'Continue',
+    'mozillaCaptchaImageError':
+        'The CAPTCHA image could not be displayed. Try signing in again.',
+    'mozillaCaptchaExpired':
+        'This CAPTCHA request expired. Please sign in again.',
+    'mozillaCaptchaCanceled':
+        'Sign-in was cancelled. Tap Sign in to try again.',
     'mozillaVpnCode': 'Email verification code',
     'mozillaVpnVerify': 'Verify code',
     'mozillaVpnTwoFactorHelp':
@@ -196,6 +207,10 @@ class EmberStrings {
     'logs': 'Logs',
     'copy': 'Copy',
     'close': 'Close',
+    'moreInfo': 'More info',
+    'gotIt': 'Got it',
+    'showPassword': 'Show password',
+    'hidePassword': 'Hide password',
     'aboutBlurb': 'Ember opens your own subscription links, server files and QR codes. Open-source parts include Xray-core, hev-socks5-tunnel, Inter, Solar icons and circle-flags.',
     'serversAdded': 'Added {count} servers',
     'updated': 'Updated',
@@ -391,6 +406,16 @@ class EmberStrings {
     'mozillaVpnEmail': 'ایمیل حساب Mozilla',
     'mozillaVpnPassword': 'گذرواژه',
     'mozillaVpnSignIn': 'ورود',
+    'mozillaCaptchaTitle': 'بررسی امنیتی Mozilla',
+    'mozillaCaptchaHelp':
+        'برای ادامهٔ ورود، نویسه‌های داخل تصویر را وارد کنید.',
+    'mozillaCaptchaAnswer': 'نویسه‌های تصویر',
+    'mozillaCaptchaSubmit': 'ادامه',
+    'mozillaCaptchaImageError':
+        'تصویر CAPTCHA نمایش داده نشد. دوباره وارد شوید.',
+    'mozillaCaptchaExpired': 'درخواست CAPTCHA منقضی شد. دوباره وارد شوید.',
+    'mozillaCaptchaCanceled':
+        'ورود لغو شد؛ برای تلاش دوباره، دکمهٔ ورود را بزنید.',
     'mozillaVpnCode': 'کد تأیید ایمیل',
     'mozillaVpnVerify': 'تأیید کد',
     'mozillaVpnTwoFactorHelp':
@@ -416,6 +441,10 @@ class EmberStrings {
     'logs': 'گزارش‌ها',
     'copy': 'کپی',
     'close': 'بستن',
+    'moreInfo': 'اطلاعات بیشتر',
+    'gotIt': 'فهمیدم',
+    'showPassword': 'نمایش رمز',
+    'hidePassword': 'پنهان‌کردن رمز',
     'aboutBlurb': 'Ember لینک اشتراک، فایل سرور و کد QR شما را باز می‌کند. بخش‌های متن‌باز شامل Xray-core، hev-socks5-tunnel، Inter، Solar icons و circle-flags هستند.',
     'serversAdded': '{count} سرور اضافه شد',
     'updated': 'به‌روز شد',

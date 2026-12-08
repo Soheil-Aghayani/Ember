@@ -26,6 +26,7 @@ import ember.subs.SiteResult
 import ember.subs.SubscriptionStore
 import ember.subs.resolveIpv4
 import java.io.File
+import java.io.IOException
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.util.Properties
@@ -42,6 +43,10 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 private const val TAG = "AndroidEngine"
 
@@ -53,6 +58,13 @@ data class UsageProfile(
     val selectedId: String,
     val appMode: String,
     val appPackages: Set<String>,
+)
+
+data class FirefoxCaptchaPrompt(val id: String, val imageDataUrl: String)
+
+private data class PendingFirefoxCaptcha(
+    val id: String,
+    val answer: CompletableFuture<String>,
 )
 
 /** What the VPN service is doing, for the screens to show. The service writes it; nothing else does. */
@@ -73,6 +85,11 @@ class AndroidEngine(private val context: Context) {
     private val main = Handler(Looper.getMainLooper())
     private val prefs = context.getSharedPreferences("ember", Context.MODE_PRIVATE)
     private val firefoxRelayStore = FirefoxRelayStore(context)
+    private val captchaLock = Any()
+    private var pendingFirefoxCaptcha: PendingFirefoxCaptcha? = null
+    private val _firefoxCaptchaPrompt = MutableStateFlow<FirefoxCaptchaPrompt?>(null)
+
+    val firefoxCaptchaPrompt: StateFlow<FirefoxCaptchaPrompt?> = _firefoxCaptchaPrompt
 
     @Volatile
     private var firefoxRelayConfig: ControlPlaneRelayConfig? = firefoxRelayStore.activeConfigOrNull()
@@ -81,7 +98,7 @@ class AndroidEngine(private val context: Context) {
         ControlPlaneHttp.relayConfigProvider = { firefoxRelayConfig }
     }
 
-    val firefoxVpn = FirefoxVpnController(context)
+    val firefoxVpn = FirefoxVpnController(context, ::requestFirefoxCaptchaAnswer)
 
     val xray = XrayAndroid(context)
     val subscriptions = SubscriptionStore(File(context.filesDir, "subscriptions.json"))
@@ -142,6 +159,46 @@ class AndroidEngine(private val context: Context) {
 
     suspend fun testFirefoxSharedRelay(): Boolean =
         ControlPlaneRelay.check(firefoxRelayStore.sharedRelayConfig())
+
+    fun submitFirefoxCaptcha(id: String, answer: String): Boolean {
+        val pending = synchronized(captchaLock) { pendingFirefoxCaptcha }
+            ?.takeIf { it.id == id } ?: return false
+        val cleanAnswer = answer.trim()
+        if (cleanAnswer.isEmpty() || cleanAnswer.length > 64) return false
+        return pending.answer.complete(cleanAnswer)
+    }
+
+    fun cancelFirefoxCaptcha(id: String): Boolean {
+        val pending = synchronized(captchaLock) { pendingFirefoxCaptcha }
+            ?.takeIf { it.id == id } ?: return false
+        return pending.answer.completeExceptionally(IOException("CAPTCHA entry was cancelled."))
+    }
+
+    private fun requestFirefoxCaptchaAnswer(imageDataUrl: String): String {
+        require(imageDataUrl.length <= 4_000_000 && imageDataUrl.startsWith("data:image/")) {
+            "Mozilla returned an invalid CAPTCHA image."
+        }
+        val pending = PendingFirefoxCaptcha(UUID.randomUUID().toString(), CompletableFuture())
+        synchronized(captchaLock) {
+            check(pendingFirefoxCaptcha == null) { "Another CAPTCHA is already waiting for an answer." }
+            pendingFirefoxCaptcha = pending
+            _firefoxCaptchaPrompt.value = FirefoxCaptchaPrompt(pending.id, imageDataUrl)
+        }
+        return try {
+            pending.answer.get(5, TimeUnit.MINUTES).trim()
+        } catch (_: TimeoutException) {
+            throw IOException("CAPTCHA entry timed out. Start sign-in again.")
+        } catch (failure: ExecutionException) {
+            throw (failure.cause as? IOException) ?: IOException("CAPTCHA entry was cancelled.", failure.cause)
+        } finally {
+            synchronized(captchaLock) {
+                if (pendingFirefoxCaptcha === pending) {
+                    pendingFirefoxCaptcha = null
+                    _firefoxCaptchaPrompt.value = null
+                }
+            }
+        }
+    }
 
     fun firefoxVpnStatus() = firefoxVpn.status(firefoxRelayConfig != null)
 

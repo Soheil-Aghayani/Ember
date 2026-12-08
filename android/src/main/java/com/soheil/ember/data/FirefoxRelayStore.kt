@@ -37,7 +37,7 @@ class FirefoxRelayStore(context: Context) {
     )
 
     fun activeConfigOrNull(): ControlPlaneRelayConfig? =
-        configOrNull() ?: sharedRelayConfig().takeIf { isSharedRelayEnabled() }
+        configOrNull() ?: if (isSharedRelayEnabled()) sharedRelayConfig() else null
 
     fun configOrNull(): ControlPlaneRelayConfig? = runCatching {
         val endpoint = preferences.getString(KEY_ENDPOINT, "").orEmpty()
